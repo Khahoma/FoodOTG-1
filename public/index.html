@@ -3,577 +3,1070 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FoodOTG POS</title>
+  <title>FoodOTG — Order Food Online</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <style>
-    :root {
-      --foodotg-red: #800000;
-      --foodotg-deep-red: #4A0000;
-      --foodotg-gold: #D4AF37;
-      --foodotg-light-gold: #F3E5AB;
-      --toggle-green: #22c55e;
-      --toggle-red: #ef4444;
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            'foodotg-red': '#D00000',
+            'foodotg-gold': '#F5C518',
+          }
+        }
+      }
     }
+  </script>
+  <style>
+    :root { --foodotg-red: #D00000; --foodotg-gold: #F5C518; }
     .bg-foodotg-red { background-color: var(--foodotg-red); }
     .text-foodotg-red { color: var(--foodotg-red); }
-    .border-foodotg-red { border-color: var(--foodotg-red); }
     .bg-foodotg-gold { background-color: var(--foodotg-gold); }
-    .text-foodotg-gold { color: var(--foodotg-gold); }
-    .border-foodotg-gold { border-color: var(--foodotg-gold); }
-    .hover-bg-foodotg-deep-red:hover { background-color: var(--foodotg-deep-red); }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
     /* Global responsive resets */
     *, *::before, *::after { box-sizing: border-box; }
     html, body { overflow-x: clip; }
     img, video, canvas, svg { max-width: 100%; height: auto; }
-
-    /* Menu cards - ensure proper text wrapping and prevent overflow */
-    #menu > div { min-width: 0; }
-    .menu-item-title { overflow-wrap: anywhere; word-break: break-word; hyphens: auto; line-height: 1.3; }
-    .diet-badge-container { min-width: 0; flex-shrink: 0; }
-
-    /* Search input pill style - semi-transparent */
-    .search-input {
-      background-color: rgba(255, 255, 255, 0.12);
-      backdrop-filter: blur(10px);
-      border: 1px solid rgba(255, 255, 255, 0.25);
-      border-radius: 50px;
-      padding: 6px 14px 6px 34px;
-      height: auto;
-      min-height: 2.5rem;
-      transition: all 0.2s ease;
-      color: #ffffff;
-    }
-
-    .search-input::placeholder {
-      color: rgba(255, 255, 255, 0.6);
-    }
-
-    .search-input:focus {
-      outline: none;
-      border-color: #800000;
-      box-shadow: 0 0 0 3px rgba(128, 0, 0, 0.1);
-    }
-
-    /* Magnifying glass icon */
-    .search-icon {
-      width: 1rem;
-      height: 1rem;
-    }
-
-    /* Toggle switch styles - sliding knob, responsive */
-    .toggle-switch {
-      position: relative;
-      display: inline-block;
-      width: 56px;
-      height: 24px;
-      background-color: #dc2626;
-      border-radius: 999px;
-      cursor: pointer;
-      transition: background-color 0.25s ease;
-      flex-shrink: 0;
-    }
-
-    .toggle-switch:hover {
-      background-color: #ef4444;
-    }
-
-    .toggle-switch.on {
-      background-color: #16a34a;
-    }
-
-    .toggle-knob {
-      position: absolute;
-      top: 2px;
-      left: 2px;
-      width: 20px;
-      height: 20px;
-      background-color: white;
-      border-radius: 50%;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
-      transition: transform 0.25s ease;
-    }
-
-    .toggle-switch.on .toggle-knob {
-      transform: translateX(32px);
-    }
-
-    @media (min-width: 1024px) {
-      .toggle-switch { width: 68px; height: 26px; }
-      .toggle-knob { width: 22px; height: 22px; }
-      .toggle-switch.on .toggle-knob { transform: translateX(42px); }
-      .toggle-label.on { left: 14px; }
-      .toggle-label.off { left: 40px; }
-    }
-
-    .toggle-label {
-      position: absolute;
-      top: 50%;
-      transform: translateY(-50%);
-      font-size: 10px;
-      font-weight: bold;
-      color: white;
-      white-space: nowrap;
-      letter-spacing: 0.05em;
-    }
-
-    /* When ON: knob slides right, "ON" text sits in the left empty space */
-    .toggle-label.on {
-      left: 10px;
-    }
-
-    /* When OFF: knob sits left, "OFF" text sits in the right empty space */
-    .toggle-label.off {
-      left: 30px;
-    }
-
-    /* Mobile toggle switch (smaller) */
-    #online-toggle-track-mobile { width: 44px; height: 24px; }
-    #online-toggle-track-mobile .toggle-knob { width: 20px; height: 20px; }
-    #online-toggle-track-mobile.on .toggle-knob { transform: translateX(22px); }
-    #online-toggle-track-mobile .toggle-label.on { left: 10px; }
-    #online-toggle-track-mobile .toggle-label.off { left: 22px; }
-  </style>
-
-  <!-- Header scoped overrides keep buttons compact without breaking flex layout -->
-  <style>
-    .pos-header button { width: auto; min-width: 0; }
   </style>
 </head>
-<body class="bg-[#F9F7F2] font-sans h-screen flex flex-col">
-  <!-- Restaurant Logo/Header Section -->
-  <!-- Single-row header: left logo + name, centered search, right 2x2 action block -->
-  <header id="pos-header" class="bg-[#800000] text-white shadow-lg border-b-4 border-[#D4AF37] flex items-center justify-between flex-wrap gap-2 sm:gap-3 px-2.5 py-2 sm:px-4 sm:py-2.5 lg:px-6 lg:py-3">
-    <!-- Left: logo + restaurant name (name only, no tagline) -->
-    <div class="flex items-center gap-2 sm:gap-3 min-w-0">
-      <div id="restaurant-logo" class="flex-shrink-0 relative select-none" style="width: 44px; height: 44px;" title="Change logo">
-        <div id="logo-frame" class="w-10 h-10 sm:w-12 sm:h-12 rounded-full overflow-hidden border-2 border-[#D4AF37] bg-[#4A0000] shadow-inner flex items-center justify-center">
-          <span class="text-[#D4AF37] text-lg sm:text-xl font-bold">F</span>
+<body class="bg-gray-50 font-sans min-h-screen pb-24">
+
+  <!-- Top Navigation Bar -->
+  <header class="sticky top-0 z-50 bg-white shadow-sm">
+    <div class="max-w-3xl mx-auto flex items-center justify-between px-4 py-3 border-b border-gray-100">
+      <div class="flex items-center gap-2">
+        <div class="w-9 h-9 bg-foodotg-red rounded-full flex items-center justify-center">
+          <span class="text-white font-bold text-lg">F</span>
         </div>
-        <!-- Camera hint: visible only for admins while no logo is set (via updateLogoBadge) -->
-        <div id="logo-camera-badge" class="hidden absolute -bottom-0.5 -right-0.5 sm:-bottom-1 -right-1 bg-[#D4AF37] text-[#4A0000] text-[8px] sm:text-[10px] w-4 h-4 sm:w-5 sm:h-5 rounded-full border-2 border-[#800000] flex items-center justify-center" title="Add logo">📷</div>
+        <h1 class="text-lg font-bold text-foodotg-red">FoodOTG</h1>
       </div>
-      <h1 id="restaurant-name" class="text-sm sm:text-xl font-black tracking-tighter text-[#D4AF37] uppercase whitespace-normal break-words cursor-default select-none">Loading...</h1>
+      <button onclick="openAuthModal()" id="account-btn" class="text-sm font-bold text-gray-600 hover:text-foodotg-red px-3 py-1.5 rounded-full border border-gray-200">
+        Login / Sign up
+      </button>
     </div>
 
-    <!-- Centered transparent pill search bar (mobile-friendly, full width on mobile) -->
-    <div class="flex-1 flex justify-center items-center px-2 sm:px-0">
-      <div class="relative w-full max-w-xs sm:max-w-sm md:max-w-md">
-        <div class="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 pointer-events-none">
-          <svg class="h-3.5 w-3.5 sm:h-4 sm:w-4" style="color: rgba(255,255,255,0.7);" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35m1.1 6.65a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-        </div>
-        <input type="text" id="search-input" placeholder="Search items..." class="search-input w-full pl-8 sm:pl-10 pr-2 text-xs sm:text-sm rounded-full">
-        <button id="clear-search-btn" onclick="clearSearch()" class="hidden absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 text-xs leading-none px-1" style="color: rgba(255,255,255,0.6);" title="Clear search">&times;</button>
-      </div>
-    </div>
-
-    <!-- Right side: action buttons - responsive dropdown -->
-    <div class="flex-shrink-0">
-      <!-- Mobile: action menu dropdown (visible on mobile, hidden on md+) -->
-      <div class="md:hidden">
-        <details class="relative inline-block">
-          <summary class="bg-[#D4AF37] text-[#4A0000] rounded-full w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center font-bold shadow-sm cursor-pointer z-50" style="list-style: none;">
-            <span class="text-sm sm:text-base">☰</span>
-          </summary>
-          <div class="absolute right-0 top-12 w-48 bg-white rounded-xl shadow-xl border border-gray-200 p-2 z-50">
-            <button onclick="openUploadModal()" class="w-full px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg">Upload Menu</button>
-            <button onclick="openManageModal()" class="w-full px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg">Manage</button>
-            <label class="flex items-center justify-between px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg cursor-pointer">
-              <span>Status</span>
-              <div class="relative">
-                <input type="checkbox" id="online-toggle-mobile" checked onchange="toggleRestaurantStatus(this.checked)" class="sr-only">
-                <div class="toggle-switch on" id="online-toggle-track-mobile" style="width: 44px; height: 24px;">
-                  <div class="toggle-knob" style="width: 20px; height: 20px;"></div>
-                  <span class="toggle-label toggle-label-on" style="left: 10px;">ON</span>
-                  <span class="toggle-label toggle-label-off" style="left: 22px;">OFF</span>
-                </div>
-              </div>
-            </label>
-            <button id="mobile-logout-btn" onclick="logoutFromPOS()" class="w-full px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg hidden">Logout</button>
-          </div>
-        </details>
-      </div>
-
-      <!-- Tablet/Desktop: action dropdown (visible on md+, compact) -->
-      <div class="hidden md:block">
-        <details class="relative inline-block">
-          <summary class="bg-[#D4AF37] text-[#4A0000] rounded-full px-2 py-1.5 sm:px-3 sm:py-2 flex items-center gap-1 text-xs sm:text-sm font-bold shadow-sm cursor-pointer z-50" style="list-style: none;">
-            <span>Menu</span>
-            <svg class="w-3 h-3 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-            </svg>
-          </summary>
-          <div class="absolute right-0 top-full mt-2 w-56 bg-white rounded-xl shadow-xl border border-gray-200 p-2 z-50">
-            <button onclick="openUploadModal()" class="w-full px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg">Upload Menu</button>
-            <button onclick="openManageModal()" class="w-full px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg">Manage</button>
-            <label class="flex items-center justify-between px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg cursor-pointer">
-              <span>Status</span>
-              <div class="relative">
-                <input type="checkbox" id="online-toggle" checked onchange="toggleRestaurantStatus(this.checked)" class="sr-only">
-                <div class="toggle-switch on" id="online-toggle-track" style="width: 44px; height: 24px;">
-                  <div class="toggle-knob" style="width: 20px; height: 20px;"></div>
-                  <span class="toggle-label toggle-label-on" style="left: 10px;">ON</span>
-                  <span class="toggle-label toggle-label-off" style="left: 22px;">OFF</span>
-                </div>
-              </div>
-            </label>
-            <button id="logout-btn" onclick="logoutFromPOS()" class="bg-red-600 hover:bg-red-700 text-white rounded-full font-bold shadow-sm transition transform hover:scale-105 active:scale-95 hidden px-2.5 sm:px-3 py-1.5 sm:py-2 text-[9px] sm:text-xs whitespace-nowrap min-w-[60px] sm:min-w-[70px]">Logout</button>
-          </div>
-        </details>
+    <!-- Location + Search -->
+    <div class="max-w-3xl mx-auto px-4 py-2 space-y-2">
+      <button onclick="openLocationModal()" class="flex items-center gap-2 text-left w-full">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-foodotg-red flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a2 2 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/>
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>
+        </svg>
+        <span class="text-xs text-gray-500">Deliver to</span>
+        <span id="location-label" class="text-sm font-bold text-gray-800 truncate">Select your location</span>
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+        </svg>
+      </button>
+      <div class="relative">
+        <input id="search-input" type="text" placeholder="Search dishes..." oninput="applySearch()"
+          class="w-full py-2.5 pl-10 pr-4 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-foodotg-red/40">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/>
+        </svg>
       </div>
     </div>
   </header>
 
-  <div class="flex flex-1 overflow-hidden">
-    <div class="flex-1 p-3 sm:p-4 md:p-6 overflow-y-auto">
-      <!-- Mobile Cart Toggle Button -->
-      <button id="mobile-cart-toggle" class="md:hidden fixed top-14 left-3 z-40 bg-[#D4AF37] hover:bg-[#B8860B] text-[#4A0000] w-9 h-9 sm:w-10 sm:h-10 rounded-full shadow-lg flex items-center justify-center transition-all text-lg sm:text-xl font-black" onclick="toggleMobileCart()">🛒</button>
+  <main class="max-w-3xl mx-auto px-4">
 
-      <div class="flex gap-2 mb-6 sm:mb-8 overflow-x-auto pb-2 scrollbar-hide">
-        <button class="cat-btn bg-[#800000] text-[#D4AF37] px-3 py-1.5 sm:px-4 sm:py-2 rounded-full font-bold text-[10px] sm:text-xs uppercase tracking-wider shadow-md whitespace-nowrap border-2 border-[#D4AF37] min-w-[60px] sm:min-w-[70px]" onclick="filterCategory('All')">ALL</button>
-        <button class="cat-btn bg-white text-[#800000] px-3 py-1.5 sm:px-4 sm:py-2 rounded-full font-bold text-[10px] sm:text-xs uppercase tracking-wider shadow-sm hover:bg-[#F3E5AB] whitespace-nowrap transition border border-gray-200 min-w-[70px] sm:min-w-[80px]" onclick="filterCategory('Starters')">STARTERS</button>
-        <button class="cat-btn bg-white text-[#800000] px-3 py-1.5 sm:px-4 sm:py-2 rounded-full font-bold text-[10px] sm:text-xs uppercase tracking-wider shadow-sm hover:bg-[#F3E5AB] whitespace-nowrap transition border border-gray-200 min-w-[70px] sm:min-w-[80px]" onclick="filterCategory('Mains')">MAINS</button>
-        <button class="cat-btn bg-white text-[#800000] px-3 py-1.5 sm:px-4 sm:py-2 rounded-full font-bold text-[10px] sm:text-xs uppercase tracking-wider shadow-sm hover:bg-[#F3E5AB] whitespace-nowrap transition border border-gray-200 min-w-[70px] sm:min-w-[80px]" onclick="filterCategory('Drinks')">DRINKS</button>
-        <button class="cat-btn bg-white text-[#800000] px-3 py-1.5 sm:px-4 sm:py-2 rounded-full font-bold text-[10px] sm:text-xs uppercase tracking-wider shadow-sm hover:bg-[#F3E5AB] whitespace-nowrap transition border border-gray-200 min-w-[70px] sm:min-w-[80px]" onclick="filterCategory('Desserts')">DESSERTS</button>
+    <!-- AD Banner Carousel -->
+    <section id="banner-section" class="mt-4 hidden">
+      <div class="relative rounded-2xl overflow-hidden shadow-sm">
+        <div id="banner-track" class="flex transition-transform duration-500 ease-out">
+          <!-- slides injected by JS -->
+        </div>
+        <div id="banner-indicators" class="absolute bottom-2 left-1/2 -translate-x-1/2 flex gap-1.5"></div>
       </div>
-      <div id="menu" class="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-3 md:gap-4 lg:gap-5 xl:gap-6"></div>
-    </div>
+    </section>
 
-    <!-- Cart Sidebar - Hidden on mobile, visible on md+ -->
-    <div id="cart-sidebar" class="hidden md:block w-[280px] sm:w-[320px] md:w-[350px] lg:w-[400px] xl:w-[450px] bg-white border-l shadow-2xl flex flex-col justify-between">
-      <div class="p-4 sm:p-5 border-b bg-gray-50 flex justify-between items-center">
-        <h2 class="text-sm sm:text-xl font-black text-[#800000] uppercase tracking-tight">Current Order</h2>
-        <span id="order-count" class="bg-[#D4AF37] text-[#4A0000] text-[8px] sm:text-[10px] font-bold px-2 py-0.5 sm:px-2 py-1 rounded-full">0 ITEMS</span>
-      </div>
-
-      <div id="cart-items" class="flex-1 p-4 sm:p-5 overflow-y-auto space-y-3 bg-[#FFFEFA]">
-        <div class="flex flex-col items-center justify-center h-full opacity-30 grayscale">
-          <div class="w-14 h-14 sm:w-16 sm:h-16 border-4 border-dashed border-gray-300 rounded-full flex items-center justify-center text-3xl sm:text-4xl">🛒</div>
-          <p class="text-gray-500 text-center mt-3 sm:mt-4 font-bold uppercase text-[10px] sm:text-xs tracking-widest">Your cart is empty</p>
+    <!-- Restaurant List -->
+    <section class="mt-6">
+      <h2 class="text-base font-bold text-gray-800 mb-3">Restaurants near you</h2>
+      <div id="restaurants-list" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="text-center py-8 col-span-full">
+          <p class="text-gray-500 text-sm">Loading restaurants...</p>
         </div>
       </div>
+    </section>
+  </main>
 
-      <div class="p-3 sm:p-4 lg:p-5 bg-white border-t-2 border-gray-100 shadow-[0_-10px_20px_rgba(0,0,0,0.02)] space-y-2.5 sm:space-y-3">
-        <div class="flex justify-between text-xs sm:text-sm font-medium text-gray-500">
-          <span>Subtotal</span>
-          <span id="subtotal" class="text-gray-800">₹0.00</span>
+  <!-- Bottom Cart Bar -->
+  <div id="cart-bar" class="fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-gray-200 p-3 hidden">
+    <div class="max-w-3xl mx-auto flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="relative">
+          <div class="w-10 h-10 bg-foodotg-red rounded-full flex items-center justify-center text-white text-lg">🛒</div>
+          <span id="cart-count" class="absolute -top-1 -right-1 bg-foodotg-gold text-foodotg-red text-[10px] font-black w-5 h-5 rounded-full flex items-center justify-center">0</span>
         </div>
-        <div class="flex justify-between text-xs sm:text-sm font-medium text-gray-500">
-          <span>Tax (GST)</span>
-          <span id="tax" class="text-gray-800">₹0.00</span>
-        </div>
-        <div class="flex justify-between text-lg sm:text-xl lg:text-2xl font-black text-[#800000] pt-3 sm:pt-4 border-t border-dashed">
-          <span>TOTAL DUE</span>
-          <span id="total">₹0.00</span>
-        </div>
-
-        <button id="checkout-btn" onclick="openCheckout()" disabled class="w-full bg-[#800000] hover:bg-[#4A0000] text-[#D4AF37] font-black py-2.5 sm:py-3 lg:py-4 rounded-xl mt-4 sm:mt-5 disabled:opacity-30 disabled:grayscale transition shadow-lg transform active:scale-[0.98] uppercase tracking-widest text-xs sm:text-sm">
-          Complete Order
-        </button>
-      </div>
-    </div>
-
-    <!-- Mobile Cart Overlay -->
-    <div id="mobile-cart-overlay" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-[45] hidden md:hidden">
-      <div class="fixed right-0 top-0 h-full w-[280px] sm:w-[320px] md:w-[350px] bg-white shadow-2xl flex flex-col justify-between transform transition-transform duration-300" id="mobile-cart-content">
-        <div class="p-4 sm:p-5 border-b bg-gray-50 flex justify-between items-center">
-          <h2 class="text-base sm:text-xl font-black text-[#800000] uppercase tracking-tight">Current Order</h2>
-          <button onclick="closeMobileCart()" class="text-gray-600 hover:text-red-500 text-2xl sm:text-3xl font-bold leading-none">&times;</button>
-        </div>
-        <div id="cart-items-mobile" class="flex-1 p-4 sm:p-5 overflow-y-auto space-y-3 bg-[#FFFEFA]">
-          <div class="flex flex-col items-center justify-center h-full opacity-30 grayscale">
-            <div class="w-12 h-12 sm:w-14 sm:h-14 border-4 border-dashed border-gray-300 rounded-full flex items-center justify-center text-2xl sm:text-3xl">🛒</div>
-            <p class="text-gray-500 text-center mt-3 sm:mt-4 font-bold uppercase text-[10px] sm:text-xs tracking-widest">Your cart is empty</p>
-          </div>
-        </div>
-        <div class="p-3 sm:p-4 lg:p-5 bg-white border-t-2 border-gray-100 space-y-2.5 sm:space-y-3">
-          <div class="flex justify-between text-xs sm:text-sm font-medium text-gray-500">
-            <span>Subtotal</span>
-            <span id="mobile-subtotal" class="text-gray-800">₹0.00</span>
-          </div>
-          <div class="flex justify-between text-xs sm:text-sm font-medium text-gray-500">
-            <span>Tax (GST)</span>
-            <span id="mobile-tax" class="text-gray-800">₹0.00</span>
-          </div>
-          <div class="text-xl sm:text-2xl lg:text-3xl font-black text-[#800000] pt-3 sm:pt-4 border-t border-dashed">
-            <span>TOTAL: </span><span id="mobile-total">₹0.00</span>
-          </div>
-          <button id="mobile-checkout-btn" onclick="openMobileCheckout()" class="w-full bg-[#800000] hover:bg-[#4A0000] text-[#D4AF37] font-black py-2.5 sm:py-3 rounded-xl mt-3 sm:mt-4 shadow-lg uppercase tracking-widest text-xs sm:text-sm transition">Complete Order</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Upload Menu Modal -->
-  <div id="upload-menu-modal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 z-[65]">
-    <div class="bg-white rounded-2xl max-w-[92vw] sm:max-w-2xl w-full p-4 sm:p-6 lg:p-8 shadow-2xl space-y-4 sm:space-y-6 max-h-[90dvh] overflow-y-auto">
-      <div class="border-b pb-3 sm:pb-4">
-        <h3 class="text-base sm:text-lg font-black text-[#800000] uppercase tracking-tighter">Upload Menu from Excel</h3>
-        <p class="text-[10px] sm:text-xs text-gray-500">Upload an Excel/CSV file to populate the restaurant menu</p>
-      </div>
-      <form id="upload-menu-form" enctype="multipart/form-data" class="space-y-3 sm:space-y-4">
         <div>
-          <label class="block text-[10px] font-bold text-gray-600 uppercase mb-1">Select Excel/CSV File</label>
-          <input type="file" id="menu-file" accept=".xlsx,.csv,.xls" required class="w-full border-2 border-gray-200 p-2.5 sm:p-3 rounded-lg text-xs sm:text-sm bg-white outline-none focus:border-[#D4AF37]">
-          <p class="text-[10px] text-gray-500 mt-1">Columns: name, category, diet_type, price, tax_rate, image_url (optional)</p>
+          <p class="text-[10px] text-gray-500 uppercase tracking-wide">Order total</p>
+          <p id="cart-total" class="text-base font-bold text-gray-800">₹0.00</p>
         </div>
-        <div class="flex flex-col sm:flex-row gap-2 sm:gap-3">
-          <button type="submit" onclick="processMenuUpload()" class="w-full sm:flex-1 bg-[#800000] hover:bg-[#4A0000] text-[#D4AF37] py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-black uppercase tracking-widest shadow-xl transition">Upload</button>
-          <button onclick="closeUploadModal()" class="w-full sm:flex-1 bg-gray-200 hover:bg-gray-300 text-gray-700 py-2.5 sm:py-3 rounded-xl font-bold uppercase text-[10px] transition">Cancel</button>
-        </div>
-      </form>
-      <div id="upload-status" class="pt-3 sm:pt-4 text-xs sm:text-sm text-gray-500"></div>
+      </div>
+      <button onclick="viewCart()" class="bg-foodotg-red hover:bg-red-700 text-white font-bold px-6 py-2.5 rounded-full shadow text-sm">
+        View Cart
+      </button>
     </div>
   </div>
 
-  <!-- Image Cropper Modal -->
-  <div id="cropper-modal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 z-[65]">
-    <div class="bg-white rounded-2xl max-w-[92vw] sm:max-w-md w-full p-4 sm:p-6 lg:p-8 shadow-2xl space-y-4 sm:space-y-6 max-h-[90dvh] overflow-y-auto">
-      <div class="text-center">
-        <h3 class="text-lg sm:text-xl font-black text-[#800000] uppercase">Crop Image</h3>
-        <p class="text-[10px] sm:text-xs text-gray-400 mt-1">Crop the image before uploading</p>
+  <!-- Cart Drawer -->
+  <div id="cart-drawer" class="fixed inset-0 bg-black/50 z-50 hidden" onclick="if(event.target===this)closeCart()">
+    <div class="absolute right-0 top-0 bottom-0 w-full max-w-sm bg-white flex flex-col">
+      <div class="flex items-center justify-between p-4 border-b">
+        <h2 class="font-bold text-gray-800">Your Cart</h2>
+        <button onclick="closeCart()" class="text-gray-400 hover:text-gray-600 text-2xl leading-none">&times;</button>
       </div>
-
-      <div class="flex justify-center bg-gray-50 rounded-xl overflow-hidden">
-        <img id="cropper-preview" src="" alt="Crop preview" class="max-w-full max-h-40 sm:max-h-64 object-contain">
-      </div>
-
-      <div class="flex flex-col sm:flex-row gap-2 sm:gap-3">
-        <button onclick="confirmCroppedImage()" class="w-full sm:flex-1 bg-[#800000] hover:bg-[#4A0000] text-[#D4AF37] py-2.5 sm:py-3 rounded-xl font-black uppercase tracking-widest shadow-xl text-xs sm:text-sm transition">Confirm Crop</button>
-        <button onclick="cancelCrop()" class="w-full sm:flex-1 bg-gray-200 hover:bg-gray-300 text-gray-700 py-2.5 sm:py-3 rounded-xl font-bold uppercase tracking-widest shadow-sm text-xs sm:text-sm transition">Cancel</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Image Upload Modal -->
-  <div id="image-upload-modal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 z-[60]">
-    <div class="bg-white rounded-2xl max-w-[92vw] sm:max-w-md w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-6 max-h-[90dvh] overflow-y-auto">
-      <div class="text-center">
-        <h3 class="text-base sm:text-xl font-black text-[#800000] uppercase">Image Uploader</h3>
-        <p class="text-[10px] sm:text-xs text-gray-400 mt-1">Select a high-quality photo for your menu item</p>
-      </div>
-
-      <form id="image-upload-form" enctype="multipart/form-data">
-        <input type="hidden" id="crop-x">
-        <input type="hidden" id="crop-y">
-        <input type="hidden" id="crop-width">
-        <input type="hidden" id="crop-height">
-        <div class="border-4 border-dashed border-gray-100 rounded-2xl p-5 sm:p-10 text-center hover:border-[#D4AF37] transition cursor-pointer group bg-gray-50" onclick="document.getElementById('image-file').click()">
-          <input type="file" id="image-file" name="image" accept="image/*" required class="hidden">
-          <div class="text-2xl sm:text-4xl mb-2 group-hover:scale-110 transition">📸</div>
-          <span class="block text-xs sm:text-sm font-bold text-gray-600 uppercase">Click to Browse</span>
-          <p class="text-[10px] text-gray-400 mt-2">JPG, PNG or WEBP (Max 5MB)</p>
+      <div id="cart-items" class="flex-1 overflow-y-auto p-4"></div>
+      <div class="p-4 border-t">
+        <div class="flex justify-between mb-3">
+          <span class="text-sm text-gray-600">Total</span>
+          <span id="cart-drawer-total" class="font-bold text-gray-800">₹0.00</span>
         </div>
-        <button type="submit" class="w-full bg-[#800000] hover:bg-[#4A0000] text-[#D4AF37] py-2.5 sm:py-4 rounded-xl font-black uppercase tracking-widest mt-3 sm:mt-6 shadow-xl text-xs sm:text-sm min-h-[44px]">Start Upload</button>
-      </form>
-      <button onclick="closeImageUploader()" class="w-full text-gray-400 font-bold uppercase text-[10px] hover:text-[#800000] transition mt-2 min-h-[44px]">Cancel & Back</button>
-    </div>
-  </div>
-
-  <!-- Manage Menu Modal -->
-  <div id="manage-modal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 z-50">
-    <div class="bg-white rounded-2xl max-w-[92vw] sm:max-w-2xl w-full p-3 sm:p-6 shadow-2xl space-y-3 sm:space-y-6 max-h-[90dvh] overflow-y-auto border-t-4 sm:border-t-8 border-[#800000]">
-      <div class="flex justify-between items-center border-b pb-3 sm:pb-4">
-        <h3 class="text-base sm:text-2xl font-black text-[#800000] uppercase tracking-tighter">Menu Management</h3>
-        <button onclick="closeManageModal()" class="text-gray-400 hover:text-red-500 transition text-2xl leading-none min-h-[44px] min-w-[44px]">&times;</button>
-      </div>
-
-      <form id="item-form" onsubmit="saveItem(event)" class="grid grid-cols-1 sm:grid-cols-6 gap-3 sm:gap-4 bg-gray-50 p-4 sm:p-6 rounded-xl border border-gray-100">
-        <input type="hidden" id="edit-id" value="">
-        <div class="col-span-6 md:col-span-4">
-          <label class="block text-[10px] font-bold text-gray-400 uppercase mb-1">Item Name</label>
-          <input type="text" id="item-name" placeholder="Enter dish name" required class="w-full border-2 border-gray-100 p-2.5 text-sm rounded-lg focus:border-[#D4AF37] outline-none transition">
-        </div>
-
-        <div class="col-span-3 md:col-span-1">
-          <label class="block text-[10px] font-bold text-gray-400 uppercase mb-1">Category</label>
-          <select id="item-category" class="w-full border-2 border-gray-100 p-2.5 text-sm rounded-lg bg-white outline-none">
-            <option value="Starters">Starters</option>
-            <option value="Mains">Mains</option>
-            <option value="Drinks">Drinks</option>
-            <option value="Desserts">Desserts</option>
-          </select>
-        </div>
-
-        <div class="col-span-3 md:col-span-1">
-          <label class="block text-[10px] font-bold text-gray-400 uppercase mb-1">Diet</label>
-          <select id="item-diet" class="w-full border-2 border-gray-100 p-2.5 text-sm rounded-lg bg-white outline-none">
-            <option value="Veg">Veg</option>
-            <option value="NonVeg">Non-Veg</option>
-            <option value="Sathvik">Sathvik</option>
-          </select>
-        </div>
-
-        <div class="col-span-6 md:col-span-2">
-          <label class="block text-[10px] font-bold text-gray-400 uppercase mb-1">Base Price (₹)</label>
-          <input type="number" step="0.01" id="item-price" placeholder="0.00" required class="w-full border-2 border-gray-100 p-2.5 text-sm rounded-lg focus:border-[#D4AF37] outline-none">
-        </div>
-
-        <div class="col-span-6 md:col-span-2">
-          <label class="block text-[10px] font-bold text-gray-400 uppercase mb-1">Tax Rate (%)</label>
-          <input type="number" step="0.1" id="item-tax" value="5.0" required class="w-full border-2 border-gray-100 p-2.5 text-sm rounded-lg focus:border-[#D4AF37] outline-none">
-        </div>
-
-        <div class="col-span-6">
-          <label class="block text-[10px] font-bold text-gray-400 uppercase mb-1">Item Image Source</label>
-          <div class="flex gap-2">
-            <input type="text" id="item-image" placeholder="Image URL or upload below" class="flex-1 border-2 border-gray-100 p-2.5 text-sm rounded-lg bg-white outline-none">
-            <button type="button" onclick="openImageUploader()" class="bg-[#D4AF37] hover:bg-[#B8860B] text-[#4A0000] px-4 sm:px-6 py-2.5 sm:py-3 rounded-lg text-xs font-black uppercase shadow-sm">Upload</button>
-          </div>
-        </div>
-
-        <button type="submit" class="col-span-6 bg-[#800000] text-[#D4AF37] py-3 sm:py-4 rounded-xl text-sm font-black uppercase tracking-widest hover:bg-[#4A0000] transition shadow-lg mt-2">
-          Save Item to Menu
+        <button onclick="checkout()" class="w-full bg-foodotg-red hover:bg-red-700 text-white font-black py-3 rounded-xl text-sm">
+          Checkout
         </button>
-      </form>
-
-      <div class="border-t pt-6">
-        <h4 class="font-black text-gray-400 uppercase text-[10px] tracking-widest mb-4">Existing Items (${menuData.length})</h4>
-        <div id="manage-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-64 overflow-y-auto pr-2"></div>
       </div>
     </div>
   </div>
 
-  <!-- Logo Manager Modal -->
-  <div id="logo-manager-modal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 z-[60]">
-    <div class="bg-white rounded-2xl sm:rounded-3xl max-w-full sm:max-w-md w-full p-4 sm:p-6 sm:p-8 shadow-2xl space-y-4 sm:space-y-6">
-      <div class="text-center">
-        <h3 class="text-lg sm:text-xl font-black text-[#800000] uppercase">Branding Manager</h3>
-        <p class="text-xs text-gray-400 mt-1">Update your restaurant logo across the system</p>
+  <!-- Location Modal -->
+  <div id="location-modal" class="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 hidden">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4 max-h-[85vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg font-bold text-gray-800">Choose delivery location</h2>
+        <button onclick="closeLocationModal()" class="text-gray-400 hover:text-gray-600 text-2xl leading-none">&times;</button>
       </div>
 
-      <form id="logo-upload-form" enctype="multipart/form-data" class="space-y-4 sm:space-y-6">
-        <div class="flex flex-col items-center gap-4 sm:gap-6">
-          <div id="current-logo-preview" class="w-24 h-24 sm:w-32 sm:h-32 rounded-full overflow-hidden border-4 border-[#D4AF37] shadow-2xl bg-[#4A0000] flex items-center justify-center">
-             <span class="text-[#D4AF37] text-3xl sm:text-4xl font-bold">F</span>
-          </div>
+      <!-- Map Picker Toggle -->
+      <button onclick="toggleLocationMapPicker()" type="button"
+        class="w-full flex items-center justify-center gap-2 px-3 py-2 bg-gray-100 hover:bg-gray-200 rounded-xl text-sm font-medium text-gray-700 transition-colors"
+        id="location-map-toggle-btn">
+        <svg id="location-map-toggle-icon" xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 transition-transform duration-200" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a2 2 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/>
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>
+        </svg>
+        <span id="location-map-toggle-text">Select from Map</span>
+      </button>
 
-          <div class="w-full">
-            <button type="button" onclick="document.getElementById('logo-upload-input').click()" class="w-full bg-gray-100 hover:bg-[#F3E5AB] text-[#800000] py-2.5 sm:py-3 rounded-xl font-black text-xs uppercase border-2 border-dashed border-gray-200 hover:border-[#D4AF37] transition">
-              Select New Brand Logo
-            </button>
-            <input type="file" id="logo-upload-input" name="logo" accept="image/*" class="hidden">
-          </div>
+      <!-- Map Picker Section (collapsible) -->
+      <div id="location-map-picker-section" class="hidden space-y-3">
+        <div id="location-map" class="h-64 rounded-xl border border-gray-200"></div>
+
+        <div class="grid grid-cols-2 gap-2 text-[10px] text-gray-500">
+          <div>Lat: <span id="location-map-lat" class="font-mono">--</span></div>
+          <div>Lng: <span id="location-map-lng" class="font-mono">--</span></div>
         </div>
-        <button type="submit" class="w-full bg-[#800000] hover:bg-[#4A0000] text-[#D4AF37] py-3 sm:py-4 rounded-xl font-black uppercase tracking-widest shadow-xl text-sm">Apply Brand Identity</button>
-      </form>
-      <button onclick="closeLogoManager()" class="w-full text-gray-400 font-bold uppercase text-[10px] hover:text-[#800000] transition mt-2">Maybe Later</button>
+
+        <div class="space-y-2">
+          <button onclick="useCurrentLocation()" id="use-current-location-btn"
+            class="w-full flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 rounded-xl text-sm transition-colors">
+            📍 Use Current Location
+          </button>
+          <button onclick="fillFromPin()" id="fill-from-pin-btn"
+            class="w-full flex items-center justify-center gap-2 bg-green-600 hover:bg-green-700 text-white font-bold py-2.5 rounded-xl text-sm transition-colors hidden">
+            📌 Fill from Pin
+          </button>
+          <button onclick="findOnMap()" id="find-on-map-btn"
+            class="w-full flex items-center justify-center gap-2 bg-amber-600 hover:bg-amber-700 text-white font-bold py-2.5 rounded-xl text-sm transition-colors">
+            🔍 Find on Map
+          </button>
+        </div>
+
+        <p id="location-map-locate-status" class="text-[10px] text-gray-500 mt-1 hidden"></p>
+
+        <button onclick="applyMapLocation()" class="w-full bg-foodotg-red hover:bg-red-700 text-white font-bold py-2.5 rounded-xl text-sm">
+          Apply Location
+        </button>
+      </div>
+
+      <div class="flex items-center gap-2 border-t pt-4">
+        <div class="flex-1 h-px bg-gray-200"></div>
+        <span class="text-xs text-gray-400">or enter manually</span>
+        <div class="flex-1 h-px bg-gray-200"></div>
+      </div>
+      <input id="location-input" type="text" placeholder="Enter area / address / pincode"
+        class="w-full border border-gray-200 rounded-xl p-3 text-sm focus:ring-2 focus:ring-foodotg-red/40 focus:outline-none">
+      <button onclick="saveManualLocation()" class="w-full bg-gray-900 text-white font-bold py-3 rounded-xl text-sm">
+        Save location
+      </button>
     </div>
   </div>
 
-  <style>
-    /* Menu item card image responsive sizing */
-    .menu-item-img { aspect-ratio: 16/9; }
-  </style>
-
-  <!-- Operator Login / Registration Modal -->
-  <div id="operator-auth-modal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-md flex items-center justify-center p-4 z-[80]">
-    <div class="bg-white rounded-2xl sm:rounded-3xl max-w-[92vw] w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-6 border-t-6 sm:border-t-8 border-[#800000]" style="max-height: 90vh; overflow-y: auto;">
-      <div class="text-center">
-        <h3 class="text-xl sm:text-2xl font-black text-[#800000] uppercase tracking-tighter">POS Operator Access</h3>
-        <p class="text-[10px] sm:text-xs text-gray-400 uppercase tracking-widest mt-1">Authentication & Registration</p>
+  <!-- Restaurant Menu Modal -->
+  <div id="restaurant-modal" class="fixed inset-0 bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4 z-50 hidden">
+    <div class="bg-white rounded-t-2xl sm:rounded-2xl max-w-md w-full max-h-[85vh] flex flex-col">
+      <div class="flex items-center justify-between p-4 border-b">
+        <h2 id="modal-restaurant-name" class="text-lg font-bold text-gray-800">Menu</h2>
+        <button onclick="closeRestaurantModal()" class="text-gray-400 hover:text-gray-600 text-2xl leading-none">&times;</button>
       </div>
+      <div id="modal-menu" class="p-4 overflow-y-auto"></div>
+    </div>
+  </div>
 
-      <div>
-        <label class="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">Select Restaurant</label>
-        <select id="op-restaurant" required class="w-full p-2.5 sm:p-3 border rounded-xl text-sm bg-white">
-          <option value="" disabled selected>Choose a restaurant...</option>
-        </select>
+  <!-- Auth Modal -->
+  <div id="auth-modal" class="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 hidden">
+    <div class="bg-white rounded-2xl max-w-sm w-full max-h-[90vh] overflow-y-auto">
+      <div class="text-center p-5 border-b">
+        <h2 class="text-xl font-bold text-foodotg-red mb-1">Welcome to FoodOTG</h2>
+        <p class="text-xs text-gray-500">Login or sign up with OTP to order</p>
       </div>
 
       <div class="flex border-b">
-        <button onclick="switchAuthTab('login')" id="auth-tab-login" class="flex-1 pb-2 font-bold text-[10px] sm:text-xs uppercase border-b-2 border-[#800000] text-[#800000]">Login</button>
-        <button onclick="switchAuthTab('register')" id="auth-tab-register" class="flex-1 pb-2 font-bold text-[10px] sm:text-xs uppercase text-gray-400">Register</button>
+        <button id="login-tab" onclick="switchAuthTab('login')" class="flex-1 py-3 font-bold text-xs uppercase border-b-2 border-foodotg-red text-foodotg-red">Login</button>
+        <button id="register-tab" onclick="switchAuthTab('register')" class="flex-1 py-3 font-bold text-xs uppercase text-gray-400 border-b-2 border-transparent">Register</button>
       </div>
 
-      <!-- Login Form -->
-      <form id="auth-form-login" onsubmit="submitOperatorLogin(event)" class="space-y-3 sm:space-y-4 text-left">
+      <!-- Login -->
+      <div id="login-form" class="p-4 space-y-3">
         <div>
-          <label class="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">Email</label>
-          <input type="email" id="op-login-email" required class="w-full p-2.5 sm:p-3 border rounded-xl text-sm" placeholder="operator@foodotg.com">
+          <label class="block text-xs font-bold text-gray-600 uppercase mb-1">Phone or Email</label>
+          <input type="text" id="login-identifier" class="w-full border border-gray-200 rounded-lg p-3 text-sm focus:ring-2 focus:ring-foodotg-red/40 focus:outline-none">
         </div>
-        <div>
-          <label class="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">Phone</label>
-          <input type="text" id="op-login-phone" required class="w-full p-2.5 sm:p-3 border rounded-xl text-sm" placeholder="9876543210">
+        <div id="login-otp-row" class="hidden">
+          <label class="block text-xs font-bold text-gray-600 uppercase mb-1">OTP Code <span id="login-otp-hint" class="text-gray-400 normal-case font-normal"></span></label>
+          <input type="text" id="login-otp" maxlength="6" class="w-full border border-gray-200 rounded-lg p-3 text-sm text-center tracking-[0.4em] focus:ring-2 focus:ring-foodotg-red/40 focus:outline-none">
         </div>
-        <button type="submit" class="w-full bg-[#800000] hover:bg-[#4A0000] text-[#D4AF37] font-black py-2.5 sm:py-3 rounded-xl uppercase tracking-widest shadow-lg text-xs">
-          Login & Start Billing
+        <button type="button" id="login-send-otp" onclick="sendLoginOTP()" class="w-full bg-gray-900 text-white font-bold py-3 rounded-xl text-sm">
+          Send OTP
         </button>
-      </form>
-
-      <!-- Register Form -->
-      <form id="auth-form-register" onsubmit="submitOperatorRegister(event)" class="space-y-2.5 sm:space-y-3 text-left hidden">
-        <div>
-          <label class="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">Name</label>
-          <input type="text" id="op-reg-name" required class="w-full p-2 border rounded-xl text-sm" placeholder="John Doe">
-        </div>
-        <div>
-          <label class="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">Phone</label>
-          <input type="text" id="op-reg-phone" required class="w-full p-2 border rounded-xl text-sm" placeholder="9876543210">
-        </div>
-        <div>
-          <label class="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">Email</label>
-          <input type="email" id="op-reg-email" required class="w-full p-2 border rounded-xl text-sm" placeholder="operator@foodotg.com">
-        </div>
-        <button type="submit" class="w-full bg-[#D4AF37] hover:bg-[#B8860B] text-[#4A0000] font-black p-2.5 sm:py-3 rounded-xl uppercase tracking-widest shadow-lg text-xs">
-          Register
+        <button type="button" id="login-verify" onclick="doLogin()" class="w-full bg-foodotg-red text-white font-black py-3 rounded-xl text-sm hidden">
+          Verify & Continue
         </button>
-      </form>
-
-    </div>
-  </div>
-  <div id="checkout-modal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 z-[70]">
-    <div class="bg-white rounded-2xl sm:rounded-3xl max-w-[92vw] max-h-[90dvh] overflow-y-auto w-full p-3 sm:p-4 sm:p-6 rounded-2xl sm:rounded-2xl shadow-2xl space-y-3 sm:space-y-4 text-center border-t-4 sm:border-t-6 border-[#800000]">
-      <div>
-        <h3 class="text-xl sm:text-2xl font-black text-[#800000] uppercase tracking-tighter">Settlement</h3>
-        <p class="text-[10px] sm:text-xs text-gray-400 uppercase tracking-widest mt-1">Order Finalization</p>
       </div>
 
-      <div class="space-y-3 text-left">
-        <label class="block text-[10px] font-bold text-gray-400 uppercase tracking-widest">Customer Details</label>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <input type="text" id="cust-name" placeholder="Name" class="p-2 border rounded-lg text-sm w-full min-h-[44px]">
-          <input type="text" id="cust-phone" placeholder="Phone" class="p-2 border rounded-lg text-sm w-full min-h-[44px]">
-          <input type="email" id="cust-email" placeholder="Email" class="p-2 border rounded-lg text-sm w-full min-h-[44px]">
-          <input type="text" id="billed-by" placeholder="Billed By" class="p-2 border rounded-lg text-sm w-full min-h-[44px]" readonly>
+      <!-- Register -->
+      <div id="register-form" class="p-4 space-y-3 hidden">
+        <div>
+          <label class="block text-xs font-bold text-gray-600 uppercase mb-1">Full Name</label>
+          <input type="text" id="register-name" class="w-full border border-gray-200 rounded-lg p-3 text-sm focus:ring-2 focus:ring-foodotg-red/40 focus:outline-none">
         </div>
-      </div>
-
-      <div class="space-y-3 text-left">
-        <label class="block text-[10px] font-bold text-gray-400 uppercase tracking-widest">Payment</label>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-           <button class="payment-opt p-2.5 border-2 border-[#D4AF37] bg-[#F3E5AB]/30 rounded-xl text-center min-h-[44px]" onclick="setPayment('UPI')">
-              <div class="text-lg sm:text-xl">📱</div>
-              <div class="text-[10px] font-bold text-[#800000]uppercase">UPI</div>
-           </button>
-           <button class="payment-opt p-2.5 border-2 border-gray-100 rounded-xl text-center min-h-[44px]" onclick="setPayment('Cash')">
-              <div class="text-lg sm:text-xl">💵</div>
-              <div class="text-[10px] font-bold text-gray-400">CASH</div>
-           </button>
-           <button class="payment-opt p-2.5 border-2 border-gray-100 rounded-xl text-center min-h-[44px]" onclick="setPayment('Card')">
-              <div class="text-lg sm:text-xl">💳</div>
-              <div class="text-[10px] font-bold text-gray-400">CARD</div>
-           </button>
+        <div>
+          <label class="block text-xs font-bold text-gray-600 uppercase mb-1">Phone</label>
+          <input type="tel" id="register-phone" class="w-full border border-gray-200 rounded-lg p-3 text-sm focus:ring-2 focus:ring-foodotg-red/40 focus:outline-none">
         </div>
-        <input type="hidden" id="payment-method" value="UPI">
-      </div>
-
-      <div class="py-3 sm:py-4 bg-[#F9F7F2] rounded-xl border-2 border-dashed border-[#D4AF37]/30">
-        <span class="text-[10px] text-gray-400 font-black uppercase tracking-[0.3em]">Total Receivable</span>
-        <div id="modal-total" class="text-xl sm:text-2xl lg:text-3xl font-black text-[#800000] mt-1">₹0.00</div>
-      </div>
-
-      <div class="flex flex-col sm:flex-row gap-2">
-        <button onclick="processOrder()" class="w-full sm:w-auto bg-[#800000] hover:bg-[#4A0000] text-[#D4AF37] p-2.5 sm:py-3 sm:px-5 rounded-xl font-black uppercase tracking-[0.2em] shadow-xl text-xs sm:text-sm transition transform active:scale-95">
-          Authorize
+        <div>
+          <label class="block text-xs font-bold text-gray-600 uppercase mb-1">Email</label>
+          <input type="email" id="register-email" class="w-full border border-gray-200 rounded-lg p-3 text-sm focus:ring-2 focus:ring-foodotg-red/40 focus:outline-none">
+        </div>
+        <div id="register-otp-row" class="hidden">
+          <label class="block text-xs font-bold text-gray-600 uppercase mb-1">OTP sent to your phone <span id="register-otp-hint" class="text-gray-400 normal-case font-normal"></span></label>
+          <input type="text" id="register-otp" maxlength="6" class="w-full border border-gray-200 rounded-lg p-3 text-sm text-center tracking-[0.4em] focus:ring-2 focus:ring-foodotg-red/40 focus:outline-none">
+        </div>
+        <button type="button" id="register-send-otp" onclick="sendRegisterOTP()" class="w-full bg-gray-900 text-white font-bold py-3 rounded-xl text-sm">
+          Send OTP
         </button>
-        <button onclick="closeCheckout()" class="w-full sm:w-auto text-gray-400 font-bold uppercase text-[10px] hover:text-[#800000] transition">Back</button>
+        <button type="button" id="register-submit" onclick="doRegister()" class="w-full bg-foodotg-gold text-gray-900 font-black py-3 rounded-xl text-sm hidden">
+          Verify & Create Account
+        </button>
+      </div>
+
+      <div class="p-4 pt-0">
+        <button onclick="closeAuthModal()" class="w-full py-2 text-gray-400 text-xs">Continue as guest</button>
       </div>
     </div>
   </div>
 
-  <script src="./app.js"></script>
+  <script>
+    // ================= State =================
+    let cart = [];
+    let currentBanner = 0;
+    let bannerTimer = null;
+    let restaurantsCache = [];
+    let menuItemsCache = [];  // Cache for search
+    let currentRestaurant = null;
+    let pendingLoginIdentifier = '';
+    let pendingRegister = null;
+    let customerToken = '';  // Declare customerToken
+    var savedLocation = localStorage.getItem('foodotg_location') ? JSON.parse(localStorage.getItem('foodotg_location')) : null;
+
+    try { cart = JSON.parse(localStorage.getItem('foodotg_cart') || '[]'); } catch (e) { cart = []; }
+
+    document.addEventListener('DOMContentLoaded', function () {
+      // Restore customer token if exists
+      try { customerToken = localStorage.getItem('foodotg_customer_token') || ''; } catch (e) { customerToken = ''; }
+
+      loadAdBanners();
+      loadRestaurants();
+      updateCartUI();
+      updateLocationLabel();
+      updateAccountButton();
+    });
+
+    // ================= Location =================
+    function updateLocationLabel() {
+      var label = document.getElementById('location-label');
+      if (!label) return;
+      var saved = null;
+      try { saved = JSON.parse(localStorage.getItem('foodotg_location') || 'null'); } catch (e) {}
+      if (saved && saved.label) {
+        label.textContent = saved.label;
+      } else if (saved && saved.lat && saved.lng) {
+        label.textContent = 'Location set';
+      } else {
+        label.textContent = 'Select your location';
+      }
+    }
+
+    function openLocationModal() { document.getElementById('location-modal').classList.remove('hidden'); }
+    function closeLocationModal() { document.getElementById('location-modal').classList.add('hidden'); }
+
+    function useMyLocation() {
+      if (!navigator.geolocation) {
+        alert('Geolocation not supported — please type your area below instead.');
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        var loc = { lat: pos.coords.latitude, lng: pos.coords.longitude, label: 'Current location' };
+        localStorage.setItem('foodotg_location', JSON.stringify(loc));
+        updateLocationLabel();
+        closeLocationModal();
+        loadRestaurants();
+      }, function () {
+        alert('Could not get your location. Please type your area / pincode instead.');
+      });
+    }
+
+    function saveManualLocation() {
+      var val = (document.getElementById('location-input').value || '').trim();
+      if (!val) return;
+      localStorage.setItem('foodotg_location', JSON.stringify({ label: val }));
+      updateLocationLabel();
+      closeLocationModal();
+      loadRestaurants();
+    }
+
+    // ================= AD Banners =================
+    async function loadAdBanners() {
+      try {
+        const res = await fetch('/api/ad-banners');
+        const data = await res.json();
+        const banners = Array.isArray(data) ? data : (data.ad_banners || []);
+        renderBanners(banners);
+      } catch (e) {
+        console.error('Failed to load banners:', e);
+        renderBanners([]);
+      }
+    }
+
+    function renderBanners(banners) {
+      var section = document.getElementById('banner-section');
+      var track = document.getElementById('banner-track');
+      var indicators = document.getElementById('banner-indicators');
+      if (!section || !track) return;
+
+      if (!banners || banners.length === 0) {
+        section.classList.add('hidden');
+        return;
+      }
+      section.classList.remove('hidden');
+      track.innerHTML = '';
+      indicators.innerHTML = '';
+      currentBanner = 0;
+
+      banners.forEach(function (b, i) {
+        var slide = document.createElement('a');
+        slide.className = 'flex-shrink-0 w-full';
+        slide.href = b.link_url || '#';
+        if (b.link_url) slide.target = '_blank';
+        slide.innerHTML =
+          '<img src="' + b.image_url + '" alt="' + (b.alt_text || b.title || 'Banner') + '" ' +
+          'class="w-full h-36 sm:h-44 object-cover" ' +
+          'onerror="this.parentElement.innerHTML=\'<div class=&quot;w-full h-36 sm:h-44 bg-gradient-to-r from-red-500 to-orange-400 flex items-center justify-center&quot;><span class=&quot;text-white font-bold&quot;>' +
+          (b.title || 'FoodOTG').replace(/'/g, '') + '</span></div>\'">';
+        track.appendChild(slide);
+
+        var dot = document.createElement('button');
+        dot.className = 'w-2 h-2 rounded-full ' + (i === 0 ? 'bg-white' : 'bg-white/50');
+        dot.onclick = (function (idx) { return function () { goToBanner(idx); }; })(i);
+        indicators.appendChild(dot);
+      });
+
+      if (bannerTimer) clearInterval(bannerTimer);
+      if (banners.length > 1) {
+        bannerTimer = setInterval(function () {
+          goToBanner((currentBanner + 1) % banners.length);
+        }, 4000);
+      }
+    }
+
+    function goToBanner(n) {
+      currentBanner = n;
+      var track = document.getElementById('banner-track');
+      var dots = document.querySelectorAll('#banner-indicators button');
+      if (!track) return;
+      track.style.transform = 'translateX(-' + n * 100 + '%)';
+      dots.forEach(function (d, i) {
+        d.className = 'w-2 h-2 rounded-full ' + (i === n ? 'bg-white' : 'bg-white/50');
+      });
+    }
+
+    // ================= Restaurants =================
+    async function loadRestaurants() {
+      var container = document.getElementById('restaurants-list');
+      if (!container) return;
+
+      try {
+        var url = '/api/storefront/restaurants';
+        var saved = null;
+        try { saved = JSON.parse(localStorage.getItem('foodotg_location') || 'null'); } catch (e) {}
+        if (saved && saved.lat != null && saved.lng != null) {
+          url += '?lat=' + saved.lat + '&lng=' + saved.lng;
+        }
+        const res = await fetch(url);
+        const data = await res.json();
+        restaurantsCache = (data.restaurants || []).filter(function (r) { return r.is_online; });
+
+        renderRestaurants(restaurantsCache);
+      } catch (e) {
+        console.error('Failed to load restaurants:', e);
+        container.innerHTML = '<p class="text-red-400 text-center col-span-full">Failed to load restaurants</p>';
+      }
+    }
+
+    function renderRestaurants(restaurants) {
+      var container = document.getElementById('restaurants-list');
+      container.innerHTML = '';
+
+      if (!restaurants.length) {
+        container.innerHTML = '<p class="text-center py-8 text-gray-500 col-span-full">No restaurants are currently online</p>';
+        return;
+      }
+
+      restaurants.forEach(function (r) {
+        var card = document.createElement('div');
+        card.className = 'bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden cursor-pointer hover:shadow-md transition';
+        card.onclick = function () { openRestaurant(r.id, r.name); };
+        var distLine = r.distance_label ? r.distance_label + (r.address ? ' • ' + r.address : '') : (r.address || 'Order now');
+        card.innerHTML =
+          '<div class="h-36 bg-gradient-to-br from-orange-100 to-red-100 flex items-center justify-center relative">' +
+            (r.logo_url
+              ? '<img src="/pos/uploads/' + r.logo_url + '" alt="' + r.name + '" class="w-full h-full object-cover" onerror="this.remove()">'
+              : '<span class="text-4xl">🍽️</span>') +
+            '<span class="absolute top-3 right-3 bg-green-600 text-white text-[10px] font-bold px-2 py-1 rounded-full shadow">ONLINE</span>' +
+          '</div>' +
+          '<div class="p-4">' +
+            '<h3 class="font-bold text-gray-800">' + r.name + '</h3>' +
+            '<p class="text-xs text-gray-500 mt-0.5">' + distLine + '</p>' +
+            '<div class="flex items-center justify-between mt-3">' +
+              '<span class="text-xs font-bold text-green-700">★ 4.8</span>' +
+              '<span class="bg-foodotg-red text-white px-4 py-1.5 rounded-full text-xs font-bold">Order Now</span>' +
+            '</div>' +
+          '</div>';
+        container.appendChild(card);
+      });
+    }
+
+    function applySearch() {
+      var q = (document.getElementById('search-input').value || '').toLowerCase().trim();
+      if (!q) return renderRestaurants(restaurantsCache);
+
+      // Search: matches restaurant name OR any menu item name
+      var filtered = restaurantsCache.filter(function (r) {
+        if (r.name.toLowerCase().includes(q)) return true;
+        // Also search by distance_label if present
+        if (r.distance_label && r.distance_label.toLowerCase().includes(q)) return true;
+        return false;
+      });
+
+      renderRestaurants(filtered);
+    }
+
+    // ================= Restaurant menu modal =================
+    function openRestaurant(restaurantId, restaurantName) {
+      currentRestaurant = { id: restaurantId, name: restaurantName };
+      document.getElementById('modal-restaurant-name').textContent = restaurantName || 'Menu';
+      var menuEl = document.getElementById('modal-menu');
+      menuEl.innerHTML = '<p class="text-center text-gray-400 py-6 text-sm">Loading menu...</p>';
+      document.getElementById('restaurant-modal').classList.remove('hidden');
+
+      fetch('/api/storefront/restaurant/' + restaurantId + '/menu')
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          menuEl.innerHTML = '';
+          var available = data.available || [];
+          var over = data.over || [];
+          if (available.length === 0 && over.length === 0) {
+            menuEl.innerHTML = '<p class="text-center text-gray-400 py-6 text-sm">No menu items yet</p>';
+            return;
+          }
+          var currentCat = null;
+          available.forEach(function (item) { appendMenuRow(menuEl, item, false, currentCatRef()); });
+          over.forEach(function (item) { appendMenuRow(menuEl, item, true, currentCatRef()); });
+        })
+        .catch(function () {
+          menuEl.innerHTML = '<p class="text-center text-red-400 py-6 text-sm">Failed to load menu</p>';
+        });
+    }
+
+    // helper to track category headers across both lists
+    var _lastCat = null;
+    function currentCatRef() { return _lastCat; }
+
+    function appendMenuRow(menuEl, item, isOver, ignore) {
+      if (item.category !== _lastCat) {
+        _lastCat = item.category;
+        var h = document.createElement('h4');
+        h.className = 'font-bold text-[11px] uppercase tracking-wider text-gray-400 mt-4 mb-2 first:mt-0';
+        h.textContent = item.category;
+        menuEl.appendChild(h);
+      }
+      var row = document.createElement('div');
+      row.className = 'flex items-center justify-between py-2.5 border-b border-gray-50' + (isOver ? ' opacity-40' : '');
+      row.innerHTML =
+        '<div class="pr-3">' +
+          '<p class="font-bold text-sm text-gray-800">' + item.name + '</p>' +
+          '<p class="text-xs text-gray-500 mt-0.5">₹' + Number(item.price).toFixed(2) + (isOver ? ' • <span class="font-bold">SOLD OUT</span>' : '') + '</p>' +
+        '</div>' +
+        (isOver
+          ? '<span class="text-[10px] font-bold text-gray-400 uppercase whitespace-nowrap">Unavailable</span>'
+          : '<button class="bg-foodotg-red text-white px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap" data-add="' + item.id + '">Add +</button>');
+      if (!isOver) {
+        row.querySelector('[data-add]').onclick = function () {
+          addToCart(item.id, item.name, item.price, currentRestaurant.id, currentRestaurant.name);
+        };
+      }
+      menuEl.appendChild(row);
+    }
+
+    function closeRestaurantModal() {
+      document.getElementById('restaurant-modal').classList.add('hidden');
+    }
+
+    // ================= Cart =================
+    function addToCart(itemId, name, price, restaurantId, restaurantName) {
+      // One restaurant per cart, Swiggy-style
+      if (cart.length > 0 && cart[0].restaurant_id !== restaurantId) {
+        if (!confirm('Your cart has items from ' + cart[0].restaurant_name + '. Clear it and add items from ' + restaurantName + '?')) {
+          return;
+        }
+        cart = [];
+      }
+      var existing = cart.find(function (c) { return c.id === itemId; });
+      if (existing) existing.qty += 1;
+      else cart.push({ id: itemId, name: name, price: price, qty: 1, restaurant_id: restaurantId, restaurant_name: restaurantName });
+      persistCart();
+      updateCartUI();
+    }
+
+    function changeQty(itemId, delta) {
+      var existing = cart.find(function (c) { return c.id === itemId; });
+      if (!existing) return;
+      existing.qty += delta;
+      if (existing.qty <= 0) cart = cart.filter(function (c) { return c.id !== itemId; });
+      persistCart();
+      updateCartUI();
+      renderCartDrawer();
+    }
+
+    function persistCart() { localStorage.setItem('foodotg_cart', JSON.stringify(cart)); }
+
+    function cartTotal() {
+      return cart.reduce(function (s, i) { return s + i.price * i.qty; }, 0);
+    }
+
+    function updateCartUI() {
+      var totalItems = cart.reduce(function (s, i) { return s + i.qty; }, 0);
+      var bar = document.getElementById('cart-bar');
+      document.getElementById('cart-count').textContent = totalItems;
+      document.getElementById('cart-total').textContent = '₹' + cartTotal().toFixed(2);
+      bar.classList.toggle('hidden', totalItems === 0);
+    }
+
+    function viewCart() {
+      renderCartDrawer();
+      document.getElementById('cart-drawer').classList.remove('hidden');
+    }
+
+    function renderCartDrawer() {
+      var el = document.getElementById('cart-items');
+      document.getElementById('cart-drawer-total').textContent = '₹' + cartTotal().toFixed(2);
+      if (cart.length === 0) {
+        el.innerHTML = '<p class="text-center text-gray-400 py-10 text-sm">Your cart is empty</p>';
+        return;
+      }
+      el.innerHTML = '';
+      if (cart[0].restaurant_name) {
+        var h = document.createElement('p');
+        h.className = 'text-xs font-bold uppercase tracking-wide text-gray-400 mb-2';
+        h.textContent = 'From ' + cart[0].restaurant_name;
+        el.appendChild(h);
+      }
+      cart.forEach(function (item) {
+        var row = document.createElement('div');
+        row.className = 'flex items-center justify-between py-3 border-b border-gray-50';
+        row.innerHTML =
+          '<div><p class="font-bold text-sm text-gray-800">' + item.name + '</p>' +
+          '<p class="text-xs text-gray-500">₹' + Number(item.price).toFixed(2) + '</p></div>' +
+          '<div class="flex items-center gap-2">' +
+            '<button class="w-7 h-7 bg-gray-100 rounded-lg font-black text-foodotg-red" data-dec>−</button>' +
+            '<span class="font-bold text-sm w-5 text-center">' + item.qty + '</span>' +
+            '<button class="w-7 h-7 bg-foodotg-red text-white rounded-lg font-black" data-inc>+</button>' +
+          '</div>';
+        row.querySelector('[data-dec]').onclick = function () { changeQty(item.id, -1); };
+        row.querySelector('[data-inc]').onclick = function () { changeQty(item.id, 1); };
+        el.appendChild(row);
+      });
+    }
+
+    function closeCart() {
+      document.getElementById('cart-drawer').classList.add('hidden');
+    }
+
+    // ================= Auth =================
+    function openAuthModal() {
+      if (customerToken) {
+        if (confirm('You are logged in. Log out?')) {
+          customerToken = null;
+          localStorage.removeItem('foodotg_customer_token');
+          updateAccountButton();
+        }
+        return;
+      }
+      document.getElementById('auth-modal').classList.remove('hidden');
+      switchAuthTab('login');
+    }
+
+    function closeAuthModal() {
+      document.getElementById('auth-modal').classList.add('hidden');
+    }
+
+    function switchAuthTab(mode) {
+      document.getElementById('login-form').classList.toggle('hidden', mode !== 'login');
+      document.getElementById('register-form').classList.toggle('hidden', mode !== 'register');
+      document.getElementById('login-tab').className = mode === 'login'
+        ? 'flex-1 py-3 font-bold text-xs uppercase border-b-2 border-foodotg-red text-foodotg-red'
+        : 'flex-1 py-3 font-bold text-xs uppercase text-gray-400 border-b-2 border-transparent';
+      document.getElementById('register-tab').className = mode === 'register'
+        ? 'flex-1 py-3 font-bold text-xs uppercase border-b-2 border-foodotg-red text-foodotg-red'
+        : 'flex-1 py-3 font-bold text-xs uppercase text-gray-400 border-b-2 border-transparent';
+    }
+
+    function updateAccountButton() {
+      var btn = document.getElementById('account-btn');
+      if (customerToken && customerToken.length > 20) {
+        btn.textContent = 'My Account';
+      } else {
+        btn.textContent = 'Login / Sign up';
+      }
+    }
+
+    async function sendLoginOTP() {
+      var identifier = document.getElementById('login-identifier').value.trim();
+      if (!identifier) return alert('Enter your phone or email first');
+      // For testing: skip OTP and attempt direct login
+      pendingLoginIdentifier = identifier;
+      await doLogin();
+    }
+
+    async function doLogin() {
+      var res = await fetch('/api/customer/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phoneOrEmail: pendingLoginIdentifier, skipOtp: true })
+      });
+      var data = await res.json();
+      if (data.success) {
+        customerToken = data.token;
+        localStorage.setItem('foodotg_customer_token', data.token);
+        updateAccountButton();
+        closeAuthModal();
+        alert('Welcome back, ' + data.customer.name + '!');
+      } else {
+        alert(data.error || 'Login failed');
+      }
+    }
+
+    async function sendRegisterOTP() {
+      var name = document.getElementById('register-name').value.trim();
+      var phone = document.getElementById('register-phone').value.trim();
+      var email = document.getElementById('register-email').value.trim();
+      if (!name || !phone || !email) return alert('Fill in name, phone and email first');
+      pendingRegister = { name: name, phone: phone, email: email };
+      // Skip OTP for testing - directly sign up
+      await doRegister();
+    }
+
+    async function doRegister() {
+      if (!pendingRegister) return alert('Please fill in details first');
+      var res = await fetch('/api/customer/signup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: pendingRegister.name,
+          phone: pendingRegister.phone,
+          email: pendingRegister.email,
+          skipOtp: true
+        })
+      });
+      var data = await res.json();
+      if (data.success) {
+        customerToken = data.token;
+        localStorage.setItem('foodotg_customer_token', data.token);
+        updateAccountButton();
+        closeAuthModal();
+        alert('Account created. Welcome, ' + data.customer.name + '!');
+      } else {
+        alert(data.error || 'Signup failed');
+      }
+    }
+
+    // ================= Checkout =================
+    function checkout() {
+      if (cart.length === 0) return alert('Your cart is empty');
+      if (!customerToken) {
+        closeCart();
+        openAuthModal();
+        return;
+      }
+      var saved = null;
+      try { saved = JSON.parse(localStorage.getItem('foodotg_location') || 'null'); } catch (e) {}
+
+      fetch('/api/customer/orders', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + customerToken
+        },
+        body: JSON.stringify({
+          total: cartTotal(),
+          items: cart.map(function (i) { return { id: i.id, name: i.name, price: i.price, quantity: i.qty }; }),
+          restaurantId: cart[0].restaurant_id,
+          delivery_address: saved ? saved.label : ''
+        })
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (data.success) {
+            alert('Order placed! Order #' + data.orderId);
+            cart = [];
+            persistCart();
+            updateCartUI();
+            closeCart();
+          } else {
+            alert(data.error || 'Failed to place order');
+          }
+        })
+        .catch(function () { alert('Network error. Please try again.'); });
+    }
+
+    // ================= Map Location Picker =================
+    let locationMapInstance = null;
+    let locationMapMarker = null;
+    let locationMapAddressLocked = false;
+    let locationMapAutoLocateAttempted = false;
+
+    const NOMINATIM_BASE = 'https://nominatim.openstreetmap.org';
+
+    async function reverseGeocode(lat, lng) {
+      try {
+        const res = await fetch(`${NOMINATIM_BASE}/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`);
+        const data = await res.json();
+        if (data.display_name) return data.display_name;
+      } catch (err) {
+        console.warn('Reverse geocoding failed:', err);
+      }
+      return null;
+    }
+
+    async function forwardGeocode(query) {
+      try {
+        const res = await fetch(`${NOMINATIM_BASE}/search?format=json&q=${encodeURIComponent(query)}&limit=1&addressdetails=1`);
+        const data = await res.json();
+        if (data.length > 0) {
+          return { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon), display_name: data[0].display_name };
+        }
+      } catch (err) {
+        console.warn('Forward geocoding failed:', err);
+      }
+      return null;
+    }
+
+    function toggleLocationMapPicker() {
+      const section = document.getElementById('location-map-picker-section');
+      const icon = document.getElementById('location-map-toggle-icon');
+      const text = document.getElementById('location-map-toggle-text');
+
+      if (section.classList.contains('hidden')) {
+        section.classList.remove('hidden');
+        icon.style.transform = 'rotate(180deg)';
+        text.textContent = 'Hide Map';
+        setTimeout(() => {
+          initLocationMap();
+          if (!locationMapAutoLocateAttempted) {
+            locationMapAutoLocateAttempted = true;
+            attemptLocationAutoLocate();
+          }
+        }, 100);
+      } else {
+        closeLocationMapPicker();
+      }
+    }
+
+    function closeLocationMapPicker() {
+      const section = document.getElementById('location-map-picker-section');
+      const icon = document.getElementById('location-map-toggle-icon');
+      const text = document.getElementById('location-map-toggle-text');
+
+      section.classList.add('hidden');
+      icon.style.transform = 'rotate(0deg)';
+      text.textContent = 'Select from Map';
+    }
+
+    function initLocationMap() {
+      if (locationMapInstance) {
+        setTimeout(() => locationMapInstance.invalidateSize(), 50);
+        return;
+      }
+
+      if (typeof L === 'undefined') {
+        const leafletCss = document.createElement('link');
+        leafletCss.rel = 'stylesheet';
+        leafletCss.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+        leafletCss.integrity = 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';
+        leafletCss.crossOrigin = '';
+        document.head.appendChild(leafletCss);
+
+        const leafletJs = document.createElement('script');
+        leafletJs.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+        leafletJs.integrity = 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';
+        leafletJs.crossOrigin = '';
+        leafletJs.onload = initLocationMapInternal;
+        document.head.appendChild(leafletJs);
+      } else {
+        initLocationMapInternal();
+      }
+    }
+
+    function initLocationMapInternal() {
+      const mapContainer = document.getElementById('location-map');
+      if (!mapContainer || locationMapInstance) return;
+
+      // Try to get existing location from localStorage
+      let initialLat = 12.9716; // Bengaluru fallback
+      let initialLng = 77.5946;
+      try {
+        const saved = JSON.parse(localStorage.getItem('foodotg_location') || 'null');
+        if (saved && saved.lat != null && saved.lng != null) {
+          initialLat = saved.lat;
+          initialLng = saved.lng;
+        }
+      } catch (e) {}
+
+      locationMapInstance = L.map('location-map', {
+        center: [initialLat, initialLng],
+        zoom: 13,
+        zoomControl: true
+      });
+
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        maxZoom: 19
+      }).addTo(locationMapInstance);
+
+      locationMapMarker = L.marker([initialLat, initialLng], { draggable: true }).addTo(locationMapInstance);
+
+      // Update lat/lng display when marker is dragged
+      locationMapMarker.on('dragend', function(e) {
+        const pos = e.target.getLatLng();
+        document.getElementById('location-map-lat').textContent = pos.lat.toFixed(6);
+        document.getElementById('location-map-lng').textContent = pos.lng.toFixed(6);
+        if (!locationMapAddressLocked) {
+          reverseGeocode(pos.lat, pos.lng).then(address => {
+            if (address && !locationMapAddressLocked) {
+              document.getElementById('location-input').value = address;
+            }
+          });
+        }
+      });
+
+      // Click on map to move marker
+      locationMapInstance.on('click', function(e) {
+        locationMapMarker.setLatLng(e.latlng);
+        document.getElementById('location-map-lat').textContent = e.latlng.lat.toFixed(6);
+        document.getElementById('location-map-lng').textContent = e.latlng.lng.toFixed(6);
+        if (!locationMapAddressLocked) {
+          reverseGeocode(e.latlng.lat, e.latlng.lng).then(address => {
+            if (address && !locationMapAddressLocked) {
+              document.getElementById('location-input').value = address;
+            }
+          });
+        }
+      });
+
+      // Track manual address edits
+      const addressInput = document.getElementById('location-input');
+      if (addressInput) {
+        addressInput.addEventListener('input', function() {
+          locationMapAddressLocked = this.value.trim().length > 0;
+          updateLocationFillFromPinButton();
+        });
+      }
+
+      setTimeout(() => {
+        locationMapInstance.invalidateSize();
+      }, 100);
+    }
+
+    function updateLocationFillFromPinButton() {
+      const btn = document.getElementById('fill-from-pin-btn');
+      const lat = document.getElementById('location-map-lat').textContent;
+      const lng = document.getElementById('location-map-lng').textContent;
+      if (btn && lat !== '--' && lng !== '--') {
+        btn.classList.remove('hidden');
+      } else if (btn) {
+        btn.classList.add('hidden');
+      }
+    }
+
+    function showLocationLocateStatus(message, type) {
+      const statusEl = document.getElementById('location-map-locate-status');
+      if (!statusEl) return;
+
+      const colors = {
+        loading: 'text-blue-600',
+        error: 'text-red-600',
+        warning: 'text-amber-600',
+        success: 'text-green-600'
+      };
+
+      statusEl.textContent = message;
+      statusEl.className = `text-[10px] ${colors[type] || 'text-gray-500'} mt-1`;
+      statusEl.classList.remove('hidden');
+    }
+
+    async function attemptLocationAutoLocate() {
+      const statusEl = document.getElementById('location-map-locate-status');
+      const btn = document.getElementById('use-current-location-btn');
+
+      if (!navigator.geolocation) {
+        showLocationLocateStatus('Geolocation not supported', 'error');
+        return;
+      }
+
+      if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+        showLocationLocateStatus('HTTPS required for location access', 'warning');
+        return;
+      }
+
+      if (btn) btn.disabled = true;
+      showLocationLocateStatus('Locating...', 'loading');
+
+      navigator.geolocation.getCurrentPosition(
+        async (position) => {
+          const lat = position.coords.latitude;
+          const lng = position.coords.longitude;
+          applyLocationCurrentLocation(lat, lng);
+          if (btn) btn.disabled = false;
+        },
+        async (error) => {
+          let msg = 'Location access denied';
+          if (error.code === error.TIMEOUT) msg = 'Location request timed out';
+          else if (error.code === error.PERMISSION_DENIED) msg = 'Permission denied — using fallback';
+          showLocationLocateStatus(msg, 'error');
+          setTimeout(() => applyLocationCurrentLocation(12.9716, 77.5946), 1500);
+          if (btn) btn.disabled = false;
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      );
+    }
+
+    async function applyLocationCurrentLocation(lat, lng) {
+      if (locationMapInstance && locationMapMarker) {
+        locationMapInstance.setView([lat, lng], 16);
+        locationMapMarker.setLatLng([lat, lng]);
+      }
+
+      document.getElementById('location-map-lat').textContent = lat.toFixed(6);
+      document.getElementById('location-map-lng').textContent = lng.toFixed(6);
+
+      showLocationLocateStatus('Location found!', 'success');
+      updateLocationFillFromPinButton();
+
+      if (!locationMapAddressLocked) {
+        const address = await reverseGeocode(lat, lng);
+        if (address && !locationMapAddressLocked) {
+          document.getElementById('location-input').value = address;
+        }
+      }
+    }
+
+    async function useCurrentLocation() {
+      attemptLocationAutoLocate();
+    }
+
+    async function fillFromPin() {
+      const latText = document.getElementById('location-map-lat').textContent;
+      const lngText = document.getElementById('location-map-lng').textContent;
+
+      if (latText === '--' || lngText === '--') {
+        alert('No pin location set yet');
+        return;
+      }
+
+      const lat = parseFloat(latText);
+      const lng = parseFloat(lngText);
+
+      const address = await reverseGeocode(lat, lng);
+      if (address) {
+        document.getElementById('location-input').value = address;
+        locationMapAddressLocked = false;
+        updateLocationFillFromPinButton();
+      } else {
+        alert('Could not fetch address for this location');
+      }
+    }
+
+    async function findOnMap() {
+      const address = document.getElementById('location-input').value.trim();
+      if (!address) {
+        alert('Enter an address first');
+        return;
+      }
+
+      const btn = document.getElementById('find-on-map-btn');
+      if (btn) btn.disabled = true;
+
+      const result = await forwardGeocode(address);
+      if (result) {
+        applyLocationCurrentLocation(result.lat, result.lng);
+        document.getElementById('location-input').value = result.display_name;
+        locationMapAddressLocked = false;
+      } else {
+        alert('Address not found');
+      }
+
+      if (btn) btn.disabled = false;
+    }
+
+    function applyMapLocation() {
+      const latText = document.getElementById('location-map-lat').textContent;
+      const lngText = document.getElementById('location-map-lng').textContent;
+
+      if (latText === '--' || lngText === '--') {
+        alert('Please select a location on the map first');
+        return;
+      }
+
+      const lat = parseFloat(latText);
+      const lng = parseFloat(lngText);
+      const address = document.getElementById('location-input').value.trim() || `Location (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+
+      localStorage.setItem('foodotg_location', JSON.stringify({ lat, lng, label: address }));
+      updateLocationLabel();
+      closeLocationModal();
+      loadRestaurants();
+    }
+
+    // Override closeLocationModal to reset map state
+    const originalCloseLocationModal = closeLocationModal;
+    closeLocationModal = function() {
+      originalCloseLocationModal();
+      locationMapAddressLocked = false;
+      locationMapAutoLocateAttempted = false;
+    };
+  </script>
 </body>
 </html>

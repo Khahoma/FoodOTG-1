@@ -5,14 +5,7 @@
   "main": "server.js",
   "bin": "server.js",
   "scripts": {
-    "start": "node server.js",
-    "build": "pkg . --targets node18-win-x64 --output foodotg-pos.exe"
-  },
-  "pkg": {
-    "assets": [
-      "public/**/*",
-      "node_modules/sqlite3/lib/binding/**/*"
-    ]
+    "start": "node server.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",

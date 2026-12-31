@@ -1,7 +1,31 @@
-.aider*
+# Database files to EXCLUDE from git but include in deployment
+# (Commented out so Hostinger deployment includes db files)
+# *.db
+# *-wal
+# *-shm
+
+# Node modules
 node_modules/
-.env
-*.db
-*-wal
-*-shm
+public/node_modules/
+
+# Upload directory (managed by app)
 public/uploads/
+
+# Logs
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Environment - never commit
+.env
+
+# Cache
+.cache/
+
+# IDE / Local files
+.aider*
+ADMIN_DEV/
+.claude/
+.hostinger/
