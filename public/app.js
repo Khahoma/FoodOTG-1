@@ -4,17 +4,268 @@ let currentImageUrl = '';
 let currentLogoUrl = '';
 let restaurantName = 'FoodOTG';
 let restaurantOnline = true;
+// Session-scoped token - never persists to localStorage
+// User must login every visit
+let authToken = '';
+let isAuthenticated = false;   // Set after successful operator login
+let isAdmin = false;   // Set from backend role after operator login (true if superadmin)
+
+// Search and filter state
+let currentSearch = '';
+let currentCategory = 'All';
+let currentDiet = 'All';
+let currentMinPrice = 0;
+let currentMaxPrice = Infinity;
 
 document.addEventListener('DOMContentLoaded', function() {
-  checkAuthAndLoad();
+  // ALWAYS require login - session-scoped token only
+  // Do NOT restore from localStorage
+  document.getElementById('operator-auth-modal').classList.remove('hidden');
+  const logoutBtn = document.getElementById('logout-btn');
+  if (logoutBtn) logoutBtn.classList.add('hidden');
+  loadRestaurantsList();
+  applyRolePermissions();  // Enable/disable logo upload / name edit based on admin role
+
+  // Add search input event listener
+  const searchInput = document.getElementById('search-input');
+  if (searchInput) {
+    searchInput.addEventListener('input', function(e) {
+      currentSearch = e.target.value || '';
+      updateClearSearchButton();
+      applyFilters();
+    });
+  }
 });
 
+function applyRolePermissions() {
+  const logoContainer = document.getElementById('restaurant-logo');
+  const nameElement = document.getElementById('restaurant-name');
+  const cameraBadge = document.getElementById('logo-camera-badge');
+
+  // Also handle mobile logout button
+  const mobileLogoutBtn = document.getElementById('mobile-logout-btn');
+
+  if (!logoContainer || !nameElement) return;
+
+  if (isAuthenticated) {
+    // Logged in: clickable logo (opens logo manager). Name stays plain text.
+    logoContainer.style.cursor = 'pointer';
+    logoContainer.setAttribute('role', 'button');
+    logoContainer.tabIndex = 0;
+    nameElement.style.cursor = 'default';
+    nameElement.style.textDecoration = 'none';
+    // Camera hint only while no logo is set
+    if (cameraBadge) cameraBadge.classList.toggle('hidden', Boolean(currentLogoUrl));
+    logoContainer.onclick = openLogoManager;
+    // Show logout button
+    if (mobileLogoutBtn) mobileLogoutBtn.classList.remove('hidden');
+    if (document.getElementById('logout-btn')) document.getElementById('logout-btn').classList.remove('hidden');
+  } else {
+    // Not logged in: static logo and name
+    logoContainer.style.cursor = 'default';
+    logoContainer.removeAttribute('role');
+    logoContainer.tabIndex = -1;
+    nameElement.style.cursor = 'default';
+    nameElement.style.textDecoration = 'none';
+    cameraBadge?.classList.add('hidden');
+    logoContainer.onclick = null;
+    // Hide logout button
+    if (mobileLogoutBtn) mobileLogoutBtn.classList.add('hidden');
+    if (document.getElementById('logout-btn')) document.getElementById('logout-btn').classList.add('hidden');
+  }
+}
+
+function updateClearSearchButton() {
+  const clearBtn = document.getElementById('clear-search-btn');
+  if (clearBtn) {
+    clearBtn.classList.toggle('hidden', currentSearch === '');
+  }
+}
+
+function clearSearch() {
+  const searchInput = document.getElementById('search-input');
+  if (searchInput) {
+    searchInput.value = '';
+  }
+  currentSearch = '';
+  updateClearSearchButton();
+  applyFilters();
+}
+
+async function submitOperatorLogin(e) {
+  e.preventDefault();
+  const restaurantId = document.getElementById('op-restaurant').value;
+  const email = document.getElementById('op-login-email').value.trim();
+  const phone = document.getElementById('op-login-phone').value.trim();
+
+  if (!restaurantId) {
+    alert('Please select a restaurant');
+    return;
+  }
+
+  try {
+    const res = await fetch('/pos/api/operator-login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ restaurantId, email, phone })
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      if (data.token) {
+        authToken = data.token;
+        // Do NOT save to localStorage - require password each visit
+        isAuthenticated = true;
+      }
+      // Set admin flag from backend role
+      isAdmin = data.user.role === 'admin';
+      applyRolePermissions();
+      const billedBy = data.user.name;  // Name only - no email shown
+      // Do NOT persist to localStorage - session-scoped only
+      const billedByField = document.getElementById('billed-by');
+      if (billedByField) {
+        billedByField.value = billedBy;
+      }
+      document.getElementById('operator-auth-modal').classList.add('hidden');
+      document.getElementById('logout-btn').classList.remove('hidden');
+      checkAuthAndLoad();
+      alert(`Welcome back, ${data.user.name}!`);
+    } else {
+      alert(data.error || 'Login failed or pending admin approval.');
+    }
+  } catch (err) {
+    alert('Network error during operator login.');
+  }
+}
+
+async function submitOperatorRegister(e) {
+  e.preventDefault();
+  const restaurantId = document.getElementById('op-restaurant').value;
+  const name = document.getElementById('op-reg-name').value.trim();
+  const phone = document.getElementById('op-reg-phone').value.trim();
+  const email = document.getElementById('op-reg-email').value.trim();
+
+  if (!restaurantId) {
+    alert('Please select a restaurant');
+    return;
+  }
+
+  try {
+    const res = await fetch('/pos/api/register-operator', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ restaurantId, name, phone, email })
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      alert(data.message || 'Registration successful! Please wait for Admin Email OTP approval.');
+      switchAuthTab('login');
+    } else {
+      alert(data.error || 'Registration failed.');
+    }
+  } catch (err) {
+    alert('Network error during registration.');
+  }
+}
+
+function switchAuthTab(tab) {
+  const loginTab = document.getElementById('auth-tab-login');
+  const regTab = document.getElementById('auth-tab-register');
+  const loginForm = document.getElementById('auth-form-login');
+  const regForm = document.getElementById('auth-form-register');
+
+  if (tab === 'login') {
+    loginTab.className = "flex-1 pb-2 font-bold text-xs uppercase border-b-2 border-[#800000] text-[#800000]";
+    regTab.className = "flex-1 pb-2 font-bold text-xs uppercase text-gray-400";
+    loginForm.classList.remove('hidden');
+    regForm.classList.add('hidden');
+  } else {
+    regTab.className = "flex-1 pb-2 font-bold text-xs uppercase border-b-2 border-[#800000] text-[#800000]";
+    loginTab.className = "flex-1 pb-2 font-bold text-xs uppercase text-gray-400";
+    regForm.classList.remove('hidden');
+    loginForm.classList.add('hidden');
+  }
+}
+
+function logoutFromPOS() {
+  if (confirm('Are you sure you want to logout?')) {
+    // Clear session token only - no localStorage cleanup needed
+    authToken = '';
+    isAuthenticated = false;
+    isAdmin = false;
+    cart = [];
+    updateCartUI();
+    closeMobileCart();
+    document.getElementById('operator-auth-modal').classList.remove('hidden');
+    document.getElementById('logout-btn').classList.add('hidden');
+    loadRestaurantsList();
+    alert('Logged out successfully.');
+  }
+}
+
+async function loadRestaurantsList() {
+  try {
+    const res = await fetch('/api/restaurants');
+    const data = await res.json();
+    const select = document.getElementById('op-restaurant');
+    if (!select) return;
+    // Enable select after loading
+    select.disabled = false;
+    select.innerHTML = '<option value="" disabled selected>Choose a restaurant...</option>';
+    if (data.restaurants && data.restaurants.length > 0) {
+      data.restaurants.forEach(r => {
+        const opt = document.createElement('option');
+        opt.value = r.id;
+        const isOnline = r.is_online === 1 || r.is_online === true || r.is_online === '1' || r.is_online === 'true' || r.is_online === undefined;
+        opt.textContent = `${r.restaurant_name} (${isOnline ? 'ONLINE' : 'OFFLINE'})`;
+        // Allow selecting all restaurants including offline ones
+        select.appendChild(opt);
+      });
+    } else {
+      const opt = document.createElement('option');
+      opt.value = "";
+      opt.textContent = "No restaurants available";
+      opt.disabled = true;
+      select.appendChild(opt);
+    }
+  } catch (e) {
+    console.error('Failed to load restaurants', e);
+    const select = document.getElementById('op-restaurant');
+    if (select) {
+      select.disabled = false;
+      select.innerHTML = '<option value="" disabled selected>Failed to load restaurants</option>';
+    }
+  }
+}
+
 function checkAuthAndLoad() {
-  fetch('/pos/api/menu')
+  const headers = {};
+  if (!authToken) {
+    console.error('No authentication token available');
+    document.getElementById('operator-auth-modal').classList.remove('hidden');
+    alert('Please login to access the POS system.');
+    return;
+  }
+
+  headers['Authorization'] = `Bearer ${authToken}`;
+
+  fetch('/pos/api/menu', { headers })
     .then(res => {
       if (!res.ok) {
         console.error('Failed to load menu:', res.status);
         document.getElementById('menu').innerHTML = '<p class="text-red-500 text-center p-4">Failed to load menu. Please try again later.</p>';
+        // Try to get restaurant info even on error using a fallback endpoint
+        fetch('/pos/api/restaurant/info', { headers })
+          .then(infoRes => infoRes.json())
+          .then(infoData => {
+            if (infoData.success) {
+              document.getElementById('restaurant-name').textContent = infoData.restaurant_name || restaurantName || 'FoodOTG';
+            } else {
+              document.getElementById('restaurant-name').textContent = restaurantName || 'FoodOTG';
+            }
+          })
+          .catch(() => {
+            document.getElementById('restaurant-name').textContent = restaurantName || 'FoodOTG';
+          });
         return null;
       }
       return res.json();
@@ -22,8 +273,8 @@ function checkAuthAndLoad() {
     .then(data => {
       if (!data) return;
       menuData = data.menu || [];
-      restaurantName = data.restaurant || restaurantName;
-      document.getElementById('restaurant-name').textContent = restaurantName;
+      restaurantName = data.restaurant || restaurantName || 'FoodOTG';
+      document.getElementById('restaurant-name').textContent = restaurantName || 'FoodOTG';
 
       if (data.logo_url) {
         currentLogoUrl = data.logo_url;
@@ -42,46 +293,86 @@ function checkAuthAndLoad() {
 
 function updateOnlineToggle(isOnline) {
   const toggle = document.getElementById('online-toggle');
-  const statusText = document.getElementById('online-status-text');
-  if (toggle) toggle.checked = isOnline;
-  if (statusText) {
-    statusText.textContent = isOnline ? 'ON' : 'OFF';
-    statusText.className = isOnline ? 'text-[10px] font-bold uppercase text-[#F3E5AB]' : 'text-[10px] font-bold uppercase text-red-400';
+  const toggleSwitch = document.getElementById('online-toggle-track');
+  const toggleKnob = toggleSwitch ? toggleSwitch.querySelector('.toggle-knob') : null;
+
+  // Also update mobile toggle
+  const mobileToggleSwitch = document.getElementById('online-toggle-track-mobile');
+  const mobileToggleKnob = mobileToggleSwitch ? mobileToggleSwitch.querySelector('.toggle-knob') : null;
+
+  // Convert to boolean if server returns 1/0
+  const isOnlineBool = !!isOnline || isOnline === 1 || isOnline === '1';
+
+  if (toggle) toggle.checked = isOnlineBool;
+  if (toggleSwitch) {
+    toggleSwitch.classList.toggle('on', isOnlineBool);
+    if (isOnlineBool) {
+      toggleSwitch.style.backgroundColor = '#16a34a';
+    } else {
+      toggleSwitch.style.backgroundColor = '#dc2626';
+    }
+    if (toggleKnob) {
+      // Inline transform overrides the CSS classes, so pick the offset
+      // matching the current breakpoint (56px track = 32px, 68px track = 42px)
+      const offsetPx = window.matchMedia('(min-width: 1024px)').matches ? 42 : 32;
+      toggleKnob.style.transform = isOnlineBool ? 'translateX(0)' : `translateX(${offsetPx}px)`;
+    }
+  }
+
+  // Update mobile toggle switch
+  if (mobileToggleSwitch) {
+    mobileToggleSwitch.classList.toggle('on', isOnlineBool);
+    if (isOnlineBool) {
+      mobileToggleSwitch.style.backgroundColor = '#16a34a';
+    } else {
+      mobileToggleSwitch.style.backgroundColor = '#dc2626';
+    }
+    if (mobileToggleKnob) {
+      mobileToggleKnob.style.transform = isOnlineBool ? 'translateX(0)' : 'translateX(22px)';
+    }
   }
 }
 
 async function toggleRestaurantStatus(isOnline) {
-  document.getElementById('online-toggle').disabled = true;
-  updateOnlineToggle(isOnline);
+  const toggle = document.getElementById('online-toggle');
+  // Store the actual new value we're trying to set
+  const newValue = !!isOnline || isOnline === 1 || isOnline === true;
+  updateOnlineToggle(newValue);
 
   try {
+    const headers = { 'Content-Type': 'application/json' };
+    if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+
     const res = await fetch('/pos/api/restaurant/status', {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ is_online: isOnline })
+      headers,
+      body: JSON.stringify({ is_online: newValue ? 1 : 0 })
     });
     const data = await res.json();
 
-    if (!data.success) {
-      alert('Failed to update restaurant status');
-      document.getElementById('online-toggle').disabled = false;
-      updateOnlineToggle(!isOnline);
+    if (!res.ok || !data.success) {
+      console.error('Status update failed:', res.status, data);
+      alert(data.error || 'Failed to update restaurant status');
+      // Revert to previous state
+      updateOnlineToggle(!newValue);
+      if (toggle) toggle.checked = !newValue;
     }
   } catch (e) {
     console.error('Error updating status:', e);
     alert('Network error updating status');
-    document.getElementById('online-toggle').disabled = false;
-    updateOnlineToggle(!isOnline);
+    // Revert to previous state
+    updateOnlineToggle(!newValue);
+    if (toggle) toggle.checked = !newValue;
   }
 }
 
 function getDietBadge(dietType) {
   if (dietType === 'NonVeg') {
-    return '<span class="inline-flex items-center border border-red-600 bg-red-50 text-red-700 text-[10px] font-bold px-1.5 py-0.5 rounded gap-1"><span class="w-2 h-2 rounded-full bg-red-600"></span> Non-Veg</span>';
+    return '<div class="diet-badge-container min-w-0"><span class="inline-flex items-center border border-red-600 bg-red-50 text-red-700 text-[10px] font-bold px-1.5 py-0.5 rounded gap-1 whitespace-nowrap min-w-max"><span class="w-2 h-2 rounded-full bg-red-600"></span> Non-Veg</span></div>';
   } else if (dietType === 'Sathvik') {
-    return '<span class="inline-flex items-center border border-amber-500 bg-amber-50 text-amber-700 text-[10px] font-bold px-1.5 py-0.5 rounded gap-1"><span class="w-2 h-2 rounded-full bg-amber-500"></span> Sathvik</span>';
+    return '<div class="diet-badge-container min-w-0"><span class="inline-flex items-center border border-amber-500 bg-amber-50 text-amber-700 text-[10px] font-bold px-1.5 py-0.5 rounded gap-1 whitespace-nowrap min-w-max"><span class="w-2 h-2 rounded-full bg-amber-500"></span> Sathvik</span></div>';
   }
-  return '<span class="inline-flex items-center border border-green-600 bg-green-50 text-green-700 text-[10px] font-bold px-1.5 py-0.5 rounded gap-1"><span class="w-2 h-2 rounded-full bg-green-600"></span> Veg</span>';
+  return '<div class="diet-badge-container min-w-0"><span class="inline-flex items-center border border-green-600 bg-green-50 text-green-700 text-[10px] font-bold px-1.5 py-0.5 rounded gap-1 whitespace-nowrap min-w-max"><span class="w-2 h-2 rounded-full bg-green-600"></span> Veg</span></div>';
 }
 
 function renderMenu(items) {
@@ -90,32 +381,32 @@ function renderMenu(items) {
 
   items.forEach(item => {
     const card = document.createElement('div');
-    card.className = 'bg-white rounded-2xl shadow-sm border border-gray-100 hover:shadow-xl transition-all duration-300 overflow-hidden flex flex-col justify-between group transform hover:-translate-y-1';
+    card.className = 'bg-white rounded-xl sm:rounded-2xl shadow-sm border border-gray-100 hover:shadow-xl transition-all duration-300 overflow-hidden flex flex-col justify-between group transform hover:-translate-y-1';
 
     const imageUrl = item.image_url || 'https://via.placeholder.com/300x160?text=FoodOTG';
     const taxRate = item.tax_rate || 5;
 
     card.innerHTML = `
       <div>
-        <div class="h-44 w-full overflow-hidden bg-gray-50 relative">
-          <img src="${imageUrl}" alt="${item.name}" class="w-full h-full object-cover group-hover:scale-110 transition duration-500">
+        <div class="h-32 sm:h-36 lg:h-44 w-full overflow-hidden bg-gray-50 relative">
+          <img src="${imageUrl}" alt="${item.name}" class="w-full h-full object-cover group-hover:scale-110 transition duration-500" loading="lazy">
           <div class="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
-          <span class="absolute top-3 right-3 text-[9px] bg-[#800000] text-[#D4AF37] font-black px-2 py-1 rounded shadow-lg uppercase tracking-tighter border border-[#D4AF37]/30">
+          <span class="absolute top-2 right-2 sm:top-3 sm:right-3 text-[8px] sm:text-[9px] bg-[#800000] text-[#D4AF37] font-black px-1.5 py-0.5 sm:px-2 sm:py-1 rounded shadow-lg uppercase tracking-tighter border border-[#D4AF37]/30">
             GST ${taxRate}%
           </span>
         </div>
-        <div class="p-4">
-          <div class="flex justify-between items-start gap-2 mb-2">
-            <h3 class="font-black text-gray-800 text-lg leading-tight uppercase tracking-tighter">${item.name}</h3>
-            ${getDietBadge(item.diet_type)}
+        <div class="p-2.5 sm:p-4">
+          <div class="flex flex-col sm:flex-row sm:gap-2 items-start mb-1 sm:mb-2 min-w-0">
+            <h3 class="menu-item-title font-black text-gray-800 text-xs sm:text-base lg:text-lg leading-tight uppercase tracking-tighter flex w-full sm:flex-1 min-w-0">${item.name}</h3>
+            <div class="mt-1 sm:mt-0">${getDietBadge(item.diet_type)}</div>
           </div>
-          <p class="text-[10px] text-[#800000] font-bold uppercase tracking-widest opacity-60">${item.category}</p>
+          <p class="text-[8px] sm:text-[10px] text-[#800000] font-bold uppercase tracking-widest opacity-60 truncate">${item.category}</p>
         </div>
       </div>
-      <div class="p-4 pt-0 flex justify-between items-center mt-2">
-        <span class="text-[#800000] font-black text-xl tracking-tighter">₹${item.price.toFixed(2)}</span>
-        <button onclick="addToCart(${item.id})" class="bg-[#800000] hover:bg-[#4A0000] text-[#D4AF37] text-[10px] font-black px-4 py-2 rounded-lg transition shadow-md uppercase tracking-widest">
-          + Add Item
+      <div class="p-2.5 sm:p-4 pt-0 flex justify-between items-center mt-1 sm:mt-2 gap-1.5">
+        <span class="text-[#800000] font-black text-sm sm:text-xl tracking-tighter whitespace-nowrap">₹${item.price.toFixed(2)}</span>
+        <button onclick="addToCart(${item.id})" class="bg-[#800000] hover:bg-[#4A0000] text-[#D4AF37] text-[9px] sm:text-[10px] font-black px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-lg transition shadow-md uppercase tracking-widest min-h-[36px] sm:min-h-[44px] whitespace-nowrap">
+          + Add
         </button>
       </div>
     `;
@@ -124,11 +415,122 @@ function renderMenu(items) {
 }
 
 function filterCategory(category) {
-  if (category === 'All') {
-    renderMenu(menuData);
-  } else {
-    renderMenu(menuData.filter(i => i.category === category));
+  currentCategory = category;
+  applyFilters();
+}
+
+function applyFilters() {
+  // Update active button states
+  updateActiveFilterButtons();
+
+  // Filter menu items based on all criteria
+  const filtered = menuData.filter(item => {
+    // Search filter
+    const matchesSearch = currentSearch === '' ||
+      item.name.toLowerCase().includes(currentSearch.toLowerCase());
+
+    // Category filter
+    const matchesCategory = currentCategory === 'All' || item.category === currentCategory;
+
+    // Diet type filter
+    const matchesDiet = currentDiet === 'All' || item.diet_type === currentDiet;
+
+    // Price range filter
+    const price = item.price || 0;
+    const matchesPrice = price >= currentMinPrice && price <= currentMaxPrice;
+
+    return matchesSearch && matchesCategory && matchesDiet && matchesPrice;
+  });
+
+  renderMenuWithFilters(filtered);
+}
+
+function updateActiveFilterButtons() {
+  // Update category buttons
+  document.querySelectorAll('.cat-btn').forEach(btn => {
+    const isCategory = btn.dataset.category;
+    if (isCategory) {
+      if (currentCategory === isCategory) {
+        btn.classList.add('bg-[#800000]', 'text-[#D4AF37]');
+        btn.classList.remove('bg-white', 'text-[#800000]');
+      } else {
+        btn.classList.add('bg-white', 'text-[#800000]');
+        btn.classList.remove('bg-[#800000]', 'text-[#D4AF37]');
+      }
+    }
+  });
+}
+
+function filterBySearch() {
+  const searchInput = document.getElementById('search-input');
+  if (searchInput) {
+    currentSearch = searchInput.value || '';
+    applyFilters();
   }
+}
+
+function filterByDiet(dietType) {
+  currentDiet = dietType;
+  applyFilters();
+}
+
+function filterByPriceRange(minPrice, maxPrice) {
+  currentMinPrice = minPrice || 0;
+  currentMaxPrice = maxPrice || Infinity;
+  applyFilters();
+}
+
+function renderMenuWithFilters(filteredItems) {
+  const menuContainer = document.getElementById('menu');
+  menuContainer.innerHTML = '';
+
+  if (!filteredItems || filteredItems.length === 0) {
+    menuContainer.innerHTML = `
+      <div class="col-span-full text-center py-8">
+        <p class="text-gray-500">No items found matching your criteria</p>
+      </div>
+    `;
+    return;
+  }
+
+  filteredItems.forEach(item => {
+    const card = document.createElement('div');
+    card.className = 'bg-white rounded-xl sm:rounded-2xl shadow-sm border border-gray-100 hover:shadow-xl transition-all duration-300 overflow-hidden flex flex-col justify-between group transform hover:-translate-y-1';
+
+    const imageUrl = item.image_url || 'https://via.placeholder.com/300x160?text=FoodOTG';
+    const taxRate = item.tax_rate || 5;
+
+    card.innerHTML = `
+      <div>
+        <div class="h-32 sm:h-36 lg:h-44 w-full overflow-hidden bg-gray-50 relative">
+          <img src="${imageUrl}" alt="${item.name}" class="w-full h-full object-cover group-hover:scale-110 transition duration-500" loading="lazy">
+          <div class="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
+          <span class="absolute top-2 right-2 sm:top-3 sm:right-3 text-[8px] sm:text-[9px] bg-[#800000] text-[#D4AF37] font-black px-1.5 py-0.5 sm:px-2 sm:py-1 rounded shadow-lg uppercase tracking-tighter border border-[#D4AF37]/30">
+            GST ${taxRate}%
+          </span>
+        </div>
+        <div class="p-2.5 sm:p-4">
+          <div class="flex flex-col sm:flex-row sm:gap-2 items-start mb-1 sm:mb-2 min-w-0">
+            <h3 class="menu-item-title font-black text-gray-800 text-xs sm:text-base lg:text-lg leading-tight uppercase tracking-tighter flex w-full sm:flex-1 min-w-0">${item.name}</h3>
+            <div class="mt-1 sm:mt-0">${getDietBadge(item.diet_type)}</div>
+          </div>
+          <p class="text-[8px] sm:text-[10px] text-[#800000] font-bold uppercase tracking-widest opacity-60 truncate">${item.category}</p>
+        </div>
+      </div>
+      <div class="p-2.5 sm:p-4 pt-0 flex justify-between items-center mt-1 sm:mt-2 gap-1.5">
+        <span class="text-[#800000] font-black text-sm sm:text-xl tracking-tighter whitespace-nowrap">₹${item.price.toFixed(2)}</span>
+        <button onclick="addToCart(${item.id})" class="bg-[#800000] hover:bg-[#4A0000] text-[#D4AF37] text-[9px] sm:text-[10px] font-black px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-lg transition shadow-md uppercase tracking-widest min-h-[36px] sm:min-h-[44px] whitespace-nowrap">
+          + Add
+        </button>
+      </div>
+    `;
+    menuContainer.appendChild(card);
+  });
+}
+
+function updateFilterCount() {
+  // Could add a filter count indicator in the UI
+  // For now, this can be extended to show active filter summary
 }
 
 function addToCart(itemId) {
@@ -190,16 +592,16 @@ function updateCartUI() {
     totalTax += itemTax;
 
     const row = document.createElement('div');
-    row.className = 'flex items-center justify-between bg-white p-4 rounded-xl border-2 border-gray-50 text-sm shadow-sm hover:border-[#F3E5AB] transition';
+    row.className = 'flex items-center justify-between bg-white p-3 sm:p-4 rounded-xl border-2 border-gray-50 text-xs sm:text-sm shadow-sm hover:border-[#F3E5AB] transition';
     row.innerHTML = `
-      <div class="flex-1">
-        <div class="font-black text-gray-800 uppercase tracking-tighter">${item.name}</div>
-        <div class="text-[10px] text-gray-400 font-bold uppercase tracking-tight">₹${item.price.toFixed(2)} | GST ${itemTaxRate}%</div>
+      <div class="flex-1 min-w-0">
+        <div class="font-black text-gray-800 uppercase tracking-tighter whitespace-normal break-words leading-tight">${item.name}</div>
+        <div class="text-[9px] sm:text-[10px] text-gray-400 font-bold uppercase tracking-tight">₹${item.price.toFixed(2)} | GST ${itemTaxRate}%</div>
       </div>
-      <div class="flex items-center gap-3 bg-gray-50 p-1 rounded-lg">
-        <button onclick="updateQuantity(${item.id}, -1)" class="w-7 h-7 bg-white shadow-sm border rounded-lg text-xs font-black text-[#800000] hover:bg-[#800000] hover:text-white transition">-</button>
-        <span class="font-black text-[#800000] text-sm w-4 text-center">${item.qty}</span>
-        <button onclick="updateQuantity(${item.id}, 1)" class="w-7 h-7 bg-white shadow-sm border rounded-lg text-xs font-black text-[#800000] hover:bg-[#800000] hover:text-[#D4AF37] transition">+</button>
+      <div class="flex items-center gap-2 sm:gap-3 bg-gray-50 p-1 rounded-lg flex-shrink-0">
+        <button onclick="updateQuantity(${item.id}, -1)" class="w-7 h-7 sm:w-8 sm:h-8 bg-white shadow-sm border rounded-lg text-xs font-black text-[#800000] hover:bg-[#800000] hover:text-white transition">−</button>
+        <span class="font-black text-[#800000] text-xs sm:text-sm w-4 sm:w-5 text-center">${item.qty}</span>
+        <button onclick="updateQuantity(${item.id}, 1)" class="w-7 h-7 sm:w-8 sm:h-8 bg-white shadow-sm border rounded-lg text-xs font-black text-[#800000] hover:bg-[#800000] hover:text-[#D4AF37] transition">+</button>
       </div>
     `;
     cartContainer.appendChild(row);
@@ -274,16 +676,27 @@ function saveItem(e) {
   const url = id ? `/pos/api/menu/${id}` : '/pos/api/menu';
   const method = id ? 'PUT' : 'POST';
 
+  const headers = { 'Content-Type': 'application/json' };
+  if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+
   fetch(url, {
     method: method,
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify(payload)
   })
   .then(res => res.json())
-  .then(() => {
+  .then(data => {
+    if (!data.success) {
+      alert(data.error || 'Failed to save item');
+      return;
+    }
     checkAuthAndLoad();
     clearForm();
     closeManageModal();
+  })
+  .catch(err => {
+    console.error('Save error:', err);
+    alert('Network error saving item');
   });
 }
 
@@ -328,8 +741,12 @@ function confirmCroppedImage() {
   const formData = new FormData();
   formData.append('image', pendingImageFile);
 
+  const uploadHeaders = {};
+  if (authToken) uploadHeaders['Authorization'] = `Bearer ${authToken}`;
+
   fetch('/pos/api/upload', {
     method: 'POST',
+    headers: uploadHeaders,
     body: formData
   })
   .then(res => res.json())
@@ -380,18 +797,31 @@ function updateLogoPreview(url) {
   }
 }
 
+let renderedLogoUrl = null;
 function updateHeaderLogo(url) {
-  const logoEl = document.getElementById('restaurant-logo');
-  logoEl.innerHTML = '';
+  // Render logo into #logo-frame only — never touch the camera badge
+  const frame = document.getElementById('logo-frame');
+  if (!frame) return;
+  frame.innerHTML = '';
   if (url) {
+    // Cache-bust only when the logo URL actually changed, so re-uploads show instantly
+    const src = (url === renderedLogoUrl) ? url : url + (url.includes('?') ? '&' : '?') + 'v=' + Date.now();
+    renderedLogoUrl = url;
     const img = document.createElement('img');
-    img.src = url;
+    img.src = src;
+    img.alt = 'Restaurant logo';
     img.className = 'w-full h-full object-cover';
-    logoEl.appendChild(img);
+    img.onerror = () => {
+      frame.innerHTML = '<span class="text-[#D4AF37] text-xl font-bold">F</span>';
+    };
+    frame.appendChild(img);
   } else {
-    logoEl.className = 'w-12 h-12 rounded-full bg-gray-600 flex items-center justify-center';
-    logoEl.innerHTML = '<span class="text-white text-xl font-bold">R</span>';
+    renderedLogoUrl = null;
+    frame.innerHTML = '<span class="text-[#D4AF37] text-xl font-bold">F</span>';
   }
+  // Sync camera hint with logo presence (logged-in users see it when no logo exists)
+  const badge = document.getElementById('logo-camera-badge');
+  if (badge) badge.classList.toggle('hidden', isAuthenticated ? Boolean(url) : true);
 }
 
 document.getElementById('image-file').addEventListener('change', function(e) {
@@ -418,42 +848,127 @@ document.getElementById('logo-upload-input').addEventListener('change', function
   const formData = new FormData();
   formData.append('image', this.files[0]);
 
+  const logoUploadHeaders = {};
+  if (authToken) logoUploadHeaders['Authorization'] = `Bearer ${authToken}`;
+
   fetch('/pos/api/upload', {
     method: 'POST',
+    headers: logoUploadHeaders,
     body: formData
   })
   .then(res => res.json())
   .then(data => {
-    if (data.success) {
-      const url = data.imageUrl;
-      fetch('/pos/api/restaurant/logo', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ logo_url: url })
-      })
-      .then(res => res.json())
-      .then(resp => {
-        if (resp.success) {
-          currentLogoUrl = url;
-          updateLogoPreview(url);
-          updateHeaderLogo(url);
-          closeLogoManager();
-          alert('Restaurant logo updated successfully!');
-        }
-      });
+    if (!data.success) {
+      alert(data.error || 'Image upload failed');
+      return;
     }
+    const url = data.imageUrl;
+    const logoSaveHeaders = { 'Content-Type': 'application/json' };
+    if (authToken) logoSaveHeaders['Authorization'] = `Bearer ${authToken}`;
+
+    fetch('/pos/api/restaurant/logo', {
+      method: 'POST',
+      headers: logoSaveHeaders,
+      body: JSON.stringify({ logo_url: url })
+    })
+    .then(res => res.json())
+    .then(resp => {
+      if (!resp.success) {
+        alert(resp.error || 'Failed to save logo');
+        return;
+      }
+      currentLogoUrl = url;
+      updateLogoPreview(url);
+      updateHeaderLogo(url);
+      closeLogoManager();
+      alert('Restaurant logo updated successfully!');
+    })
+    .catch(err => {
+      console.error('Logo save error:', err);
+      alert('Network error saving logo');
+    });
+  })
+  .catch(err => {
+    console.error('Image upload error:', err);
+    alert('Network error uploading image');
   });
 });
+
+function closeUploadModal() {
+  document.getElementById('upload-menu-modal').classList.add('hidden');
+  document.getElementById('upload-menu-form').reset();
+  document.getElementById('upload-status').innerHTML = '';
+}
+
+function openUploadModal() {
+  document.getElementById('upload-menu-modal').classList.remove('hidden');
+}
+
+function processMenuUpload() {
+  const file = document.getElementById('menu-file').files[0];
+  if (!file) {
+    alert('Please select a file');
+    return;
+  }
+
+  const allowedTypes = ['.xlsx', '.xls', '.csv'];
+  const fileExt = file.name.substring(file.name.lastIndexOf('.')).toLowerCase();
+  if (!allowedTypes.includes(fileExt)) {
+    alert('Please upload a valid Excel (.xlsx, .xls) or CSV file');
+    return;
+  }
+
+  if (file.size > 5 * 1024 * 1024) {
+    alert('File size must be less than 5MB');
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append('menuFile', file);
+
+  const menuUploadHeaders = {};
+  if (authToken) menuUploadHeaders['Authorization'] = `Bearer ${authToken}`;
+
+  fetch('/pos/api/upload-menu', {
+    method: 'POST',
+    headers: menuUploadHeaders,
+    body: formData
+  })
+  .then(res => res.json())
+  .then(data => {
+    document.getElementById('upload-status').innerHTML = '';
+    if (data.success) {
+      document.getElementById('upload-status').innerHTML = '<span class="text-green-600">✓ ' + data.message + '</span>';
+      setTimeout(() => {
+        closeUploadModal();
+        checkAuthAndLoad();
+      }, 2000);
+    } else {
+      document.getElementById('upload-status').innerHTML = '<span class="text-red-600">✗ ' + (data.error || 'Upload failed') + '</span>';
+    }
+  })
+  .catch(err => {
+    document.getElementById('upload-status').innerHTML = '<span class="text-red-600">✗ Network error</span>';
+    console.error('Menu upload error:', err);
+  });
+}
 
 function processOrder() {
   const totalStr = document.getElementById('modal-total').innerText.replace('₹', '');
   const total = parseFloat(totalStr);
   const paymentMethod = document.getElementById('payment-method').value;
+  // Attach the logged-in operator's name so admin sees who billed, not a generic 'Admin'
+  const billedBy = 'Unknown';  // Session-scoped - no localStorage
+
+  const headers = { 'Content-Type': 'application/json' };
+  if (authToken) {
+    headers['Authorization'] = `Bearer ${authToken}`;
+  }
 
   fetch('/pos/api/orders', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ total, paymentMethod })
+    headers,
+    body: JSON.stringify({ total, paymentMethod, billedBy })
   })
   .then(res => res.json())
   .then(data => {
@@ -530,10 +1045,8 @@ function mobileToggleRestaurantStatus() {
 async function mobileLogout() {
   try {
     const res = await fetch('/pos/api/logout', { method: 'POST' });
-    localStorage.removeItem('token');
     window.location.href = '/';
   } catch (e) {
-    localStorage.removeItem('token');
     window.location.href = '/';
   }
 }
@@ -570,16 +1083,16 @@ function updateMobileCartUI() {
     totalTax += itemTax;
 
     const row = document.createElement('div');
-    row.className = 'flex items-center justify-between bg-white p-3 rounded-xl border-2 border-gray-50 text-sm shadow-sm';
+    row.className = 'flex items-center justify-between bg-white p-2.5 sm:p-3 rounded-xl border-2 border-gray-50 text-xs sm:text-sm shadow-sm';
     row.innerHTML = `
-      <div class="flex-1">
-        <div class="font-black text-gray-800 uppercase tracking-tighter text-xs">${item.name}</div>
-        <div class="text-[10px] text-gray-400 font-bold uppercase tracking-tight">₹${item.price.toFixed(2)}</div>
+      <div class="flex-1 min-w-0">
+        <div class="font-black text-gray-800 uppercase tracking-tighter text-[11px] sm:text-xs whitespace-normal break-words leading-tight">${item.name}</div>
+        <div class="text-[9px] sm:text-[10px] text-gray-400 font-bold uppercase tracking-tight">₹${item.price.toFixed(2)}</div>
       </div>
-      <div class="flex items-center gap-2 bg-gray-50 p-1 rounded-lg">
-        <button onclick="updateQuantity(${item.id}, -1)" class="w-6 h-6 bg-white shadow-sm border rounded text-xs font-black text-[#800000] hover:bg-[#800000] hover:text-white transition">-</button>
+      <div class="flex items-center gap-1.5 sm:gap-2 bg-gray-50 p-1 rounded-lg flex-shrink-0">
+        <button onclick="updateQuantity(${item.id}, -1)" class="w-7 h-7 sm:w-8 sm:h-8 bg-white shadow-sm border rounded text-xs font-black text-[#800000] hover:bg-[#800000] hover:text-white transition flex items-center justify-center">-</button>
         <span class="font-black text-xs text-[#800000] w-3 text-center">${item.qty}</span>
-        <button onclick="updateQuantity(${item.id}, 1)" class="w-6 h-6 bg-white shadow-sm border rounded text-xs font-black text-[#800000] hover:bg-[#800000] hover:text-[#D4AF37] transition">+</button>
+        <button onclick="updateQuantity(${item.id}, 1)" class="w-7 h-7 sm:w-8 sm:h-8 bg-white shadow-sm border rounded text-xs font-black text-[#800000] hover:bg-[#800000] hover:text-[#D4AF37] transition flex items-center justify-center">+</button>
       </div>
     `;
     cartItemsContainer.appendChild(row);
@@ -589,8 +1102,15 @@ function updateMobileCartUI() {
 }
 
 function updateMobileTotals(subtotal, tax) {
+  const subtotalEl = document.getElementById('mobile-subtotal');
+  const taxEl = document.getElementById('mobile-tax');
+  const totalEl = document.getElementById('mobile-total');
+
   const total = subtotal + tax;
-  document.getElementById('mobile-subtotal').innerText = '₹' + subtotal.toFixed(2);
-  document.getElementById('mobile-tax').innerText = '₹' + tax.toFixed(2);
-  document.getElementById('mobile-total').innerText = '₹' + total.toFixed(2);
+
+  if (subtotalEl) subtotalEl.innerText = '₹' + subtotal.toFixed(2);
+  if (taxEl) taxEl.innerText = '₹' + tax.toFixed(2);
+  if (totalEl) totalEl.innerText = '₹' + total.toFixed(2);
 }
+
+function loadMenu() { checkAuthAndLoad(); }
