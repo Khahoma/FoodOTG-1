@@ -77,6 +77,9 @@ function mRun(sql, params = []) {
 }
 
 // Shared per-restaurant DB cache + schema bootstrap
+const fs = require('fs');
+const path = require('path');
+
 const activeDatabases = {};
 function getRestaurantDb(dbFileName) {
   if (!dbFileName) throw new Error('dbFileName is required');
@@ -254,6 +257,25 @@ masterDb.serialize(() => {
     restaurant_id INTEGER,
     status TEXT DEFAULT 'pending',
     payment_method TEXT,
+`);
+
+  // Run database migrations for schema updates (idempotent)
+  const migrationFiles = ['001_add_order_type_to_orders.sql', '002_add_order_type_to_customer_orders.sql'];
+  // Run on each active restaurant database
+  for (const dbFile of Object.keys(activeDatabases)) {
+    const db = activeDatabases[dbFile];
+    migrationFiles.forEach(file => {
+      const sql = fs.readFileSync(path.join(__dirname, 'migrations', file), 'utf8');
+      db.exec(sql);
+    });
+  }
+  // Run on master DB
+  migrationFiles.forEach(file => {
+    const sql = fs.readFileSync(path.join(__dirname, 'migrations', file), 'utf8');
+    masterDb.exec(sql);
+  });
+`);
+
     items TEXT,
     delivery_address TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -439,12 +461,19 @@ app.post('/pos/api/upload-menu', authenticateAndRouteDb, upload.single('menuFile
 app.get('/pos/api/menu', authenticateAndRouteDb, (req, res) => {
   req.db.all('SELECT * FROM menu', [], (err, rows) => {
     if (err) return res.status(500).json({ error: err.message });
-    masterDb.get('SELECT logo_url, is_online, restaurant_name FROM restaurants WHERE db_file_path = ?', [req.dbFileName], (err2, restaurantRow) => {
+    masterDb.get('SELECT logo_url, is_online, restaurant_name, assigned_id, address FROM restaurants WHERE db_file_path = ?', [req.dbFileName], (err2, restaurantRow) => {
       if (err2 || !restaurantRow) {
         res.json({ restaurant: req.restaurantName, menu: rows, logo_url: '', is_online: true });
         return;
       }
-      res.json({ restaurant: restaurantRow.restaurant_name || req.restaurantName, menu: rows, logo_url: restaurantRow.logo_url || '', is_online: restaurantRow.is_online !== undefined ? restaurantRow.is_online : 1 });
+      res.json({
+        restaurant: restaurantRow.restaurant_name || req.restaurantName,
+        menu: rows,
+        logo_url: restaurantRow.logo_url || '',
+        is_online: restaurantRow.is_online !== undefined ? restaurantRow.is_online : 1,
+        assigned_id: restaurantRow.assigned_id || null,
+        address: restaurantRow.address || null
+      });
     });
   });
 });
@@ -547,11 +576,16 @@ app.post('/pos/api/operator-login', (req, res) => {
 });
 
 app.post('/pos/api/orders', authenticateAndRouteDb, (req, res) => {
-  const { customerName, customerPhone, customerEmail, billedBy, total, paymentMethod } = req.body;
+  const { customerName, customerPhone, customerEmail, billedBy, total, paymentMethod, orderType } = req.body;
+
+  // Validate order data
+  const validation = validateOrderData({ paymentMethod, orderType, billedBy });
+  if (!validation.valid) return res.status(400).json({ error: validation.message });
+
   const stmt = req.db.prepare(
-    'INSERT INTO orders (customer_name, customer_phone, customer_email, total, payment_method, billed_by) VALUES (?, ?, ?, ?, ?, ?)'
+    'INSERT INTO orders (customer_name, customer_phone, customer_email, total, payment_method, billed_by, order_type) VALUES (?, ?, ?, ?, ?, ?, ?)'
   );
-  stmt.run([customerName || '', customerPhone || '', customerEmail || '', total, paymentMethod, billedBy || 'Admin'], function (err) {
+  stmt.run([customerName || '', customerPhone || '', customerEmail || '', total, paymentMethod || 'cash', billedBy || currentOperatorName || 'Admin', orderType || 'dine_in'], function (err) {
     if (err) return res.status(500).json({ error: err.message });
     res.json({ success: true, orderId: this.lastID });
   });
@@ -999,7 +1033,37 @@ app.use('/api', (req, res) => {
 app.use('/admin/api', (req, res) => {
   res.status(404).json({ error: 'Not found' });
 });
-app.use('/pos/api', (req, res) => {
+
+// Content-Security-Policy headers
+app.use((req, res, next) => {
+  res.setHeader('Content-Security-Policy',
+    "default-src 'self'; " +
+    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.tailwindcss.com https://unpkg.com; " +
+    "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; " +
+    "font-src 'self' https://fonts.gstatic.com; " +
+    "img-src 'self' data: https:; " +
+    "connect-src 'self' https://nominatim.openstreetmap.org https://tile.openstreetmap.org;"
+  );
+  next();
+});
+
+// Input validation helpers
+const VALID_PAYMENT_METHODS = ['cash', 'card', 'upi', 'online'];
+const VALID_ORDER_TYPES = ['dine_in', 'walk_in', 'online'];
+
+// --- POS API: validate order data ---
+function validateOrderData({ paymentMethod, orderType, billedBy }) {
+  if (paymentMethod && !VALID_PAYMENT_METHODS.includes(paymentMethod)) {
+    return { valid: false, message: 'Invalid payment method' };
+  }
+  if (orderType && !VALID_ORDER_TYPES.includes(orderType)) {
+    return { valid: false, message: 'Invalid order type' };
+  }
+  if (billedBy && billedBy.length > 100) {
+    return { valid: false, message: 'Billed by name too long' };
+  }
+  return { valid: true };
+}app.use('/pos/api', (req, res) => {
   res.status(404).json({ error: 'Not found' });
 });
 
