@@ -11,6 +11,19 @@ const app = express();
 const port = process.env.PORT || 3001;
 const JWT_SECRET = process.env.JWT_SECRET || 'your_super_secret_key_change_this';
 
+// Content-Security-Policy headers - MUST be first to apply to ALL routes including static files
+app.use((req, res, next) => {
+  res.setHeader('Content-Security-Policy',
+    "default-src 'self'; " +
+    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.tailwindcss.com https://unpkg.com; " +
+    "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; " +
+    "font-src 'self' https://fonts.gstatic.com; " +
+    "img-src 'self' data: https:; " +
+    "connect-src 'self' https://nominatim.openstreetmap.org https://tile.openstreetmap.org;"
+  );
+  next();
+});
+
 app.use(express.json());
 
 // Serve uploaded files (banners, profile pics, menu photos) at /uploads/*
@@ -623,16 +636,32 @@ app.post('/pos/api/transactions', authenticateAndRouteDb, (req, res) => {
 });
 
 app.get('/pos/api/analytics', authenticateAndRouteDb, (req, res) => {
-  req.db.all('SELECT * FROM orders ORDER BY created_at DESC', [], (err, orders) => {
+  const orderType = req.query.order_type || 'all';
+
+  let ordersQuery = 'SELECT * FROM orders';
+  let transactionsQuery = `SELECT t.order_id as orderId, o.payment_method as paymentMethod, o.total as orderTotal, o.created_at as createdAt, m.name as itemName, t.quantity, t.price
+       FROM transactions t JOIN orders o ON t.order_id = o.id JOIN menu m ON t.item_id = m.id`;
+  const params = [];
+
+  if (orderType !== 'all') {
+    ordersQuery += ' WHERE order_type = ?';
+    transactionsQuery += ' WHERE o.order_type = ?';
+    params.push(orderType);
+  }
+
+  ordersQuery += ' ORDER BY created_at DESC';
+  transactionsQuery += ' ORDER BY o.created_at DESC';
+
+  req.db.all(ordersQuery, params, (err, orders) => {
     if (err) return res.status(500).json({ error: err.message });
-    req.db.all(
-      `SELECT t.order_id as orderId, o.payment_method as paymentMethod, o.total as orderTotal, o.created_at as createdAt, m.name as itemName, t.quantity, t.price
-       FROM transactions t JOIN orders o ON t.order_id = o.id JOIN menu m ON t.item_id = m.id ORDER BY o.created_at DESC`,
-      [],
-      (err, transactions) => {
-        res.json({ success: true, orders, transactions });
-      }
-    );
+    req.db.all(transactionsQuery, params, (err, transactions) => {
+      // Calculate KPIs
+      const totalRevenue = orders.reduce((sum, o) => sum + (o.total || 0), 0);
+      const totalOrders = orders.length;
+      const avgOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
+
+      res.json({ success: true, orders, transactions, total_revenue: totalRevenue, total_orders: totalOrders, avg_order_value: avgOrderValue });
+    });
   });
 });
 
@@ -990,29 +1019,95 @@ app.delete('/admin/api/restaurant/:id/operators/:opId', authenticateAdmin, (req,
 
 app.get('/admin/api/restaurant/:id/sales', authenticateAdmin, (req, res) => {
   const restId = req.params.id;
-  masterDb.get('SELECT db_file_path FROM restaurants WHERE id = ?', [restId], (err, row) => {
+  const orderType = req.query.order_type || 'all';
+
+  masterDb.get('SELECT db_file_path, restaurant_name FROM restaurants WHERE id = ?', [restId], (err, row) => {
     if (err || !row) return res.status(404).json({ error: 'Restaurant not found' });
 
     const rdb = getRestaurantDb(row.db_file_path);
-    rdb.all('SELECT * FROM orders ORDER BY created_at DESC', [], (err, orders) => {
+
+    // Build order_type filter for POS orders
+    let posOrdersQuery = 'SELECT * FROM orders';
+    let posOrdersParams = [];
+    if (orderType !== 'all') {
+      posOrdersQuery += ' WHERE order_type = ?';
+      posOrdersParams.push(orderType);
+    }
+    posOrdersQuery += ' ORDER BY created_at DESC';
+
+    rdb.all(posOrdersQuery, posOrdersParams, (err, posOrders) => {
       if (err) return res.status(500).json({ error: err.message });
 
-      const total_orders = orders.length;
-      const total_revenue = orders.reduce((sum, o) => sum + (o.total || 0), 0);
-      const avg_order_value = total_orders > 0 ? total_revenue / total_orders : 0;
+      // Also fetch customer orders (online orders from storefront) from master.db for this restaurant
+      // Join with customers table to get customer details
+      let customerOrdersQuery = `SELECT co.id, c.name as customer_name, c.phone as customer_phone, c.email as customer_email,
+                co.total, co.payment_method, co.billed_by, co.order_type, co.created_at, co.items
+         FROM customer_orders co
+         LEFT JOIN customers c ON co.customer_id = c.id
+         WHERE co.restaurant_id = ?`;
+      let customerOrdersParams = [restId];
+      if (orderType !== 'all') {
+        customerOrdersQuery += ' AND co.order_type = ?';
+        customerOrdersParams.push(orderType);
+      }
+      customerOrdersQuery += ' ORDER BY co.created_at DESC';
 
-      rdb.all(
-        `SELECT t.order_id as orderId, o.payment_method as paymentMethod, o.total as orderTotal, o.created_at as createdAt, m.name as itemName, t.quantity, t.price
-         FROM transactions t
-         JOIN orders o ON t.order_id = o.id
-         JOIN menu m ON t.item_id = m.id
-         ORDER BY o.created_at DESC`,
-        [],
-        (err, transactions) => {
-          if (err) {
-            return res.json({ success: true, total_revenue, total_orders, avg_order_value, orders, transactions: [] });
+      masterDb.all(customerOrdersQuery, customerOrdersParams, (err, customerOrders) => {
+        if (err) return res.status(500).json({ error: err.message });
+
+          // Parse items JSON from customer_orders and create transaction-like objects
+          const customerTransactions = [];
+          const processedCustomerOrders = customerOrders.map(co => {
+            let items = [];
+            try {
+              items = co.items ? JSON.parse(co.items) : [];
+            } catch (e) {
+              items = [];
+            }
+            // Create transaction-like objects for each item
+            items.forEach(item => {
+              customerTransactions.push({
+                orderId: co.id,
+                itemName: item.name,
+                quantity: item.quantity,
+                price: item.price
+              });
+            });
+            // Remove items field from order object (not needed in response)
+            const { items: _, ...orderWithoutItems } = co;
+            return orderWithoutItems;
+          });
+
+          // Combine POS orders (dine_in/walk_in) with customer orders (online)
+          const allOrders = [...posOrders, ...processedCustomerOrders].sort((a, b) =>
+            new Date(b.created_at) - new Date(a.created_at)
+          );
+
+          const total_orders = allOrders.length;
+          const total_revenue = allOrders.reduce((sum, o) => sum + (o.total || 0), 0);
+          const avg_order_value = total_orders > 0 ? total_revenue / total_orders : 0;
+
+          // Get transactions for POS orders (filtered by order_type if specified)
+          let posTransactionsQuery = `SELECT t.order_id as orderId, o.payment_method as paymentMethod, o.total as orderTotal, o.created_at as createdAt, m.name as itemName, t.quantity, t.price
+             FROM transactions t
+             JOIN orders o ON t.order_id = o.id
+             JOIN menu m ON t.item_id = m.id`;
+          let posTransactionsParams = [];
+          if (orderType !== 'all') {
+            posTransactionsQuery += ' WHERE o.order_type = ?';
+            posTransactionsParams.push(orderType);
           }
-          res.json({ success: true, total_revenue, total_orders, avg_order_value, orders, transactions });
+          posTransactionsQuery += ' ORDER BY o.created_at DESC';
+
+          rdb.all(posTransactionsQuery, posTransactionsParams, (err, posTransactions) => {
+              if (err) {
+                return res.json({ success: true, total_revenue, total_orders, avg_order_value, orders: allOrders, transactions: customerTransactions });
+              }
+              // Combine POS transactions with customer order items
+              const allTransactions = [...posTransactions, ...customerTransactions];
+              res.json({ success: true, total_revenue, total_orders, avg_order_value, orders: allOrders, transactions: allTransactions });
+            }
+          );
         }
       );
     });
@@ -1052,26 +1147,13 @@ app.use('/admin/api', (req, res) => {
   res.status(404).json({ error: 'Not found' });
 });
 
-// Content-Security-Policy headers
-app.use((req, res, next) => {
-  res.setHeader('Content-Security-Policy',
-    "default-src 'self'; " +
-    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.tailwindcss.com https://unpkg.com; " +
-    "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; " +
-    "font-src 'self' https://fonts.gstatic.com; " +
-    "img-src 'self' data: https:; " +
-    "connect-src 'self' https://nominatim.openstreetmap.org https://tile.openstreetmap.org;"
-  );
-  next();
-});
-
 // Input validation helpers
 const VALID_PAYMENT_METHODS = ['cash', 'card', 'upi', 'online'];
 const VALID_ORDER_TYPES = ['dine_in', 'walk_in', 'online'];
 
 // --- POS API: validate order data ---
 function validateOrderData({ paymentMethod, orderType, billedBy }) {
-  if (paymentMethod && !VALID_PAYMENT_METHODS.includes(paymentMethod)) {
+  if (paymentMethod && !VALID_PAYMENT_METHODS.includes(paymentMethod.toLowerCase())) {
     return { valid: false, message: 'Invalid payment method' };
   }
   if (orderType && !VALID_ORDER_TYPES.includes(orderType)) {

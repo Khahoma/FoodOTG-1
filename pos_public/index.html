@@ -13,6 +13,7 @@
       --foodotg-light-gold: #F3E5AB;
       --toggle-green: #22c55e;
       --toggle-red: #ef4444;
+      --header-height: 72px;
     }
     .bg-foodotg-red { background-color: var(--foodotg-red); }
     .text-foodotg-red { color: var(--foodotg-red); }
@@ -153,9 +154,9 @@
       align-items: center;
       gap: 8px;
       /* Allow header to grow vertically when name/address wrap */
-      min-height: 56px;
-      padding-top: 10px;
-      padding-bottom: 10px;
+      min-height: 52px;
+      padding-top: 8px;
+      padding-bottom: 8px;
     }
 
     /* Left zone — restaurant identity stack */
@@ -163,12 +164,12 @@
       display: flex;
       flex-direction: column;
       min-width: 0;           /* Critical: allows text wrapping inside grid */
-      gap: 2px;
+      gap: 1px;
     }
     .header-left-top {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       min-width: 0;
     }
     .header-left-logo {
@@ -179,14 +180,14 @@
       white-space: normal;
       overflow-wrap: anywhere;
       word-break: break-word;
-      line-height: 1.2;
+      line-height: 1.15;
     }
     .header-left-address {
       min-width: 0;
       white-space: normal;
       overflow-wrap: anywhere;
       word-break: break-word;
-      line-height: 1.2;
+      line-height: 1.15;
       opacity: 0.85;
     }
 
@@ -227,47 +228,106 @@
       }
     }
 
-    /* Cart button — ensure it clears category pills on mobile.
-       Header is now a grid that grows vertically. We position the cart
-       relative to the header's actual bottom using a CSS custom property. */
-    #mobile-cart-toggle {
-      /* Fallback for browsers without :has() or when header height unknown */
-      top: 72px;
-    }
-    /* Modern approach: anchor to header bottom if supported, else use JS */
-    @supports (bottom: anchor(--header-bottom)) {
+    /* Mobile Cart Toggle Button - Floating at right bottom on mobile (< 1024px) */
+    @media (max-width: 1023px) {
       #mobile-cart-toggle {
-        position: absolute;
+        position: fixed;
+        right: 1rem;
+        bottom: 1rem;
         top: auto;
-        bottom: anchor(--header-bottom);
-        margin-bottom: 8px; /* gap below header */
+        left: auto;
       }
     }
+
+    /* Custom scrollbar for cart items list */
+    #cart-items::-webkit-scrollbar,
+    #cart-items-mobile::-webkit-scrollbar {
+      width: 6px;
+    }
+    #cart-items::-webkit-scrollbar-track,
+    #cart-items-mobile::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    #cart-items::-webkit-scrollbar-thumb,
+    #cart-items-mobile::-webkit-scrollbar-thumb {
+      background-color: #D4AF37;
+      border-radius: 3px;
+      border: 2px solid transparent;
+      background-clip: content-box;
+    }
+    #cart-items::-webkit-scrollbar-thumb:hover,
+    #cart-items-mobile::-webkit-scrollbar-thumb:hover {
+      background-color: #B8860B;
+    }
+    /* Firefox */
+    #cart-items,
+    #cart-items-mobile {
+      scrollbar-width: thin;
+      scrollbar-color: #D4AF37 transparent;
+    }
+
+    /* Force flex column layout on fixed cart sidebar (desktop >= 1024px) */
+    @media (min-width: 1024px) {
+      #cart-sidebar {
+        display: flex !important;
+        flex-direction: column !important;
+        height: calc(100vh - var(--header-height)) !important;
+        top: var(--header-height) !important;
+      }
+      #cart-sidebar > div:first-child { flex: 0 0 auto !important; } /* Header */
+      #cart-items { flex: 1 1 auto !important; min-height: 0 !important; overflow-y: auto !important; }
+      #cart-sidebar > div:last-child { flex: 0 0 auto !important; } /* Footer */
+    }
+
+    /* Mobile Cart Drawer (Bottom Sheet) - Hidden by default */
+    #mobile-cart-overlay {
+      display: none;
+    }
+    #mobile-cart-overlay.open {
+      display: block;
+    }
+    #mobile-cart-drawer {
+      display: flex;
+      flex-direction: column;
+      max-height: 92dvh;
+      height: auto;
+      border-radius: 1.5rem 1.5rem 0 0;
+      transform: translateY(100%);
+      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    #mobile-cart-overlay.open #mobile-cart-drawer {
+      transform: translateY(0);
+    }
+    #mobile-cart-drawer > div:first-child { flex: 0 0 auto; } /* Header */
+    #cart-items-mobile { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+    #mobile-cart-drawer > div:last-child { flex: 0 0 auto; } /* Footer */
+
+    /* Body scroll lock when mobile cart is open */
+    body.cart-open { overflow: hidden; position: fixed; width: 100%; }
   </style>
 </head>
 <body class="bg-[#F9F7F2] font-sans h-screen flex flex-col">
   <!-- Restaurant Logo/Header Section -->
   <!-- Three-zone grid header: Left (identity), Center (search), Right (menu) -->
-  <header id="pos-header" class="bg-[#800000] text-white shadow-lg border-b-4 border-[#D4AF37] px-2.5 sm:px-4 lg:px-6" style="anchor-name: --header;">
+  <header id="pos-header" class="bg-[#800000] text-white shadow-lg border-b-4 border-[#D4AF37] px-2.5 sm:px-4 lg:px-6" style="anchor-name: --header; min-height: var(--header-height);">
     <!-- LEFT ZONE: Restaurant Identity (Logo + Name [ID] + Address) -->
     <div class="header-left">
       <div class="header-left-top">
-        <div id="restaurant-logo" class="header-left-logo relative select-none" style="width: 40px; height: 40px;" title="Change logo">
-          <div id="logo-frame" class="w-10 h-10 sm:w-12 sm:h-12 rounded-full overflow-hidden border-2 border-[#D4AF37] bg-[#4A0000] shadow-inner flex items-center justify-center">
-            <span class="text-[#D4AF37] text-lg sm:text-xl font-bold">F</span>
-          </div>
-          <!-- Camera hint: visible only for admins while no logo is set (via updateLogoBadge) -->
-          <div id="logo-camera-badge" class="hidden absolute -bottom-0.5 -right-0.5 sm:-bottom-1 -right-1 bg-[#D4AF37] text-[#4A0000] text-[8px] sm:text-[10px] w-4 h-4 sm:w-5 sm:h-5 rounded-full border-2 border-[#800000] flex items-center justify-center" title="Add logo">📷</div>
+        <div id="restaurant-logo" class="header-left-logo w-8 h-8 sm:w-9 sm:h-9 md:w-10 md:h-10 rounded-full overflow-hidden border-2 border-[#D4AF37] flex-shrink-0 bg-gray-100 relative select-none" style="cursor: default;" title="Change logo">
+          <img id="logo-img" src="" alt="Logo" class="w-full h-full object-cover hidden">
+          <span id="logo-initial" class="w-full h-full flex items-center justify-center text-[#800000] font-black text-base sm:text-lg md:text-xl">F</span>
+          <span id="logo-camera-badge" class="hidden absolute -bottom-1 -right-1 w-4 h-4 bg-[#D4AF37] text-[#4A0000] rounded-full flex items-center justify-center text-[8px] font-black" title="Add logo">📷</span>
         </div>
-        <h1 id="restaurant-name" class="header-left-name text-sm sm:text-base font-black tracking-tighter text-[#D4AF37] uppercase">Loading...</h1>
+        <div class="min-w-0">
+          <h1 id="restaurant-name" class="header-left-name font-black text-white text-xs sm:text-sm md:text-base leading-tight">FoodOTG</h1>
+        </div>
       </div>
-      <!-- Address line (Line 2) — smaller font, wraps fully -->
-      <div id="restaurant-address" class="header-left-address text-[10px] sm:text-xs text-[#F3E5AB] font-medium uppercase tracking-wider hidden"></div>
+      <p id="restaurant-address" class="header-left-address text-[#D4AF37] text-[9px] sm:text-[10px] md:text-xs font-medium leading-tight"></p>
     </div>
 
     <!-- CENTER ZONE: Search Input — Guaranteed 40-50%+ width -->
     <div class="header-center">
-      <div class="header-center-inner relative w-full max-w-xs sm:max-w-sm md:max-w-md">
+      <div class="header-center-inner relative w-full max-w-xs sm:max-w-sm md:max-w-md lg:max-w-lg">
         <div class="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 pointer-events-none">
           <svg class="h-3.5 w-3.5 sm:h-4 sm:w-4" style="color: rgba(255,255,255,0.7);" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35m1.1 6.65a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -290,6 +350,7 @@
             <button onclick="openUploadModal()" class="w-full px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg">Upload Menu</button>
             <button onclick="openManageModal()" class="w-full px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg">Manage</button>
             <button onclick="openEditDetailsModal()" class="w-full px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg">Edit Details</button>
+            <button onclick="openSalesAnalysis()" class="w-full px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg">Sales Analysis & Orders</button>
             <label class="flex items-center justify-between px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg cursor-pointer">
               <span>Status</span>
               <div class="relative">
@@ -319,6 +380,7 @@
             <button onclick="openUploadModal()" class="w-full px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg">Upload Menu</button>
             <button onclick="openManageModal()" class="w-full px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg">Manage</button>
             <button onclick="openEditDetailsModal()" class="w-full px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg">Edit Details</button>
+            <button onclick="openSalesAnalysis()" class="w-full px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg">Sales Analysis & Orders</button>
             <label class="flex items-center justify-between px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg cursor-pointer">
               <span>Status</span>
               <div class="relative">
@@ -337,10 +399,13 @@
     </div>
   </header>
 
-  <div class="flex flex-1 overflow-hidden">
-    <div class="flex-1 p-3 sm:p-4 md:p-6 overflow-y-auto">
-      <!-- Mobile Cart Toggle Button -->
-      <button id="mobile-cart-toggle" class="md:hidden fixed left-3 z-40 bg-[#D4AF37] hover:bg-[#B8860B] text-[#4A0000] w-9 h-9 sm:w-10 sm:h-10 rounded-full shadow-lg flex items-center justify-center transition-all text-lg sm:text-xl font-black" onclick="toggleMobileCart()" style="top: 72px;">🛒</button>
+  <div class="flex flex-1 overflow-hidden h-full min-h-0">
+    <div class="flex-1 p-3 sm:p-4 lg:p-6 lg:pr-[420px] overflow-y-auto min-h-0">
+      <!-- Mobile Cart Toggle Button - Only on mobile (< 1024px) - Floating at right bottom -->
+      <button id="mobile-cart-toggle" class="lg:hidden fixed right-4 bottom-4 z-40 bg-[#D4AF37] hover:bg-[#B8860B] text-[#4A0000] w-12 h-12 sm:w-14 sm:h-14 rounded-full shadow-xl flex items-center justify-center transition-all text-xl sm:text-2xl font-black" onclick="toggleMobileCart()">
+        🛒
+        <span id="mobile-cart-badge" class="absolute -top-1 -right-1 bg-[#800000] text-white text-[8px] font-bold w-5 h-5 rounded-full flex items-center justify-center hidden">0</span>
+      </button>
 
       <div class="flex gap-2 mb-6 sm:mb-8 overflow-x-auto pb-2 scrollbar-hide">
         <button class="cat-btn bg-[#800000] text-[#D4AF37] px-3 py-1.5 sm:px-4 sm:py-2 rounded-full font-bold text-[10px] sm:text-xs uppercase tracking-wider shadow-md whitespace-nowrap border-2 border-[#D4AF37] min-w-[60px] sm:min-w-[70px]" onclick="filterCategory('All')">ALL</button>
@@ -352,21 +417,24 @@
       <div id="menu" class="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-3 md:gap-4 lg:gap-5 xl:gap-6"></div>
     </div>
 
-    <!-- Cart Sidebar - Hidden on mobile, visible on md+ -->
-    <div id="cart-sidebar" class="hidden md:block w-[280px] sm:w-[320px] md:w-[350px] lg:w-[400px] xl:w-[450px] bg-white border-l shadow-2xl flex flex-col justify-between">
-      <div class="p-4 sm:p-5 border-b bg-gray-50 flex justify-between items-center">
+    <!-- Cart Sidebar - Hidden on mobile (< 1024px), visible on lg+ -->
+    <div id="cart-sidebar" class="hidden lg:block w-[240px] sm:w-[275px] md:w-[300px] lg:w-[340px] xl:w-[385px] bg-white border-l shadow-2xl flex flex-col fixed right-0 z-40" style="height: calc(100vh - 72px); top: 72px;">
+      <!-- Header - Fixed at top -->
+      <div class="p-4 sm:p-5 border-b bg-gray-50 flex justify-between items-center flex-shrink-0" style="user-select: none;">
         <h2 class="text-sm sm:text-xl font-black text-[#800000] uppercase tracking-tight">Current Order</h2>
         <span id="order-count" class="bg-[#D4AF37] text-[#4A0000] text-[8px] sm:text-[10px] font-bold px-2 py-0.5 sm:px-2 py-1 rounded-full">0 ITEMS</span>
       </div>
 
-      <div id="cart-items" class="flex-1 p-4 sm:p-5 overflow-y-auto space-y-3 bg-[#FFFEFA]">
+      <!-- Items List - Scrollable middle -->
+      <div id="cart-items" class="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-3 bg-[#FFFEFA]" style="overscroll-behavior: contain;">
         <div class="flex flex-col items-center justify-center h-full opacity-30 grayscale">
           <div class="w-14 h-14 sm:w-16 sm:h-16 border-4 border-dashed border-gray-300 rounded-full flex items-center justify-center text-3xl sm:text-4xl">🛒</div>
           <p class="text-gray-500 text-center mt-3 sm:mt-4 font-bold uppercase text-[10px] sm:text-xs tracking-widest">Your cart is empty</p>
         </div>
       </div>
 
-      <div class="p-3 sm:p-4 lg:p-5 bg-white border-t-2 border-gray-100 shadow-[0_-10px_20px_rgba(0,0,0,0.02)] space-y-2.5 sm:space-y-3">
+      <!-- Footer - Pinned at bottom -->
+      <div class="p-3 sm:p-4 lg:p-5 bg-white border-t-2 border-gray-100 flex-shrink-0 space-y-2.5 sm:space-y-3">
         <div class="flex justify-between text-xs sm:text-sm font-medium text-gray-500">
           <span>Subtotal</span>
           <span id="subtotal" class="text-gray-800">₹0.00</span>
@@ -380,26 +448,37 @@
           <span id="total">₹0.00</span>
         </div>
 
-        <button id="checkout-btn" onclick="openCheckout()" disabled class="w-full bg-[#800000] hover:bg-[#4A0000] text-[#D4AF37] font-black py-2.5 sm:py-3 lg:py-4 rounded-xl mt-4 sm:mt-5 disabled:opacity-30 disabled:grayscale transition shadow-lg transform active:scale-[0.98] uppercase tracking-widest text-xs sm:text-sm">
-          Complete Order
-        </button>
+        <div class="flex flex-col gap-2.5 mt-4 sm:mt-5">
+          <button id="checkout-btn" onclick="openCheckout()" disabled class="w-full bg-[#800000] hover:bg-[#4A0000] text-[#D4AF37] font-black py-2.5 sm:py-3 lg:py-4 rounded-xl disabled:opacity-30 disabled:grayscale transition shadow-lg transform active:scale-[0.98] uppercase tracking-widest text-xs sm:text-sm">
+            Complete Order
+          </button>
+          <button id="cancel-order-btn" onclick="cancelOrder()" class="w-full border-2 border-[#800000] text-[#800000] hover:bg-[#800000] hover:text-[#D4AF37] font-bold py-2.5 sm:py-3 lg:py-4 rounded-xl transition shadow-sm transform active:scale-[0.98] uppercase tracking-widest text-xs sm:text-sm">
+            Cancel Order
+          </button>
+        </div>
       </div>
     </div>
 
-    <!-- Mobile Cart Overlay -->
-    <div id="mobile-cart-overlay" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-[45] hidden md:hidden">
-      <div class="fixed right-0 top-0 h-full w-[280px] sm:w-[320px] md:w-[350px] bg-white shadow-2xl flex flex-col justify-between transform transition-transform duration-300" id="mobile-cart-content">
-        <div class="p-4 sm:p-5 border-b bg-gray-50 flex justify-between items-center">
+    <!-- Mobile Cart Overlay (Bottom Sheet Drawer) - Only on mobile (< 1024px) -->
+    <div id="mobile-cart-overlay" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-[45] lg:hidden" role="dialog" aria-modal="true" aria-label="Current Order">
+      <div id="mobile-cart-drawer" class="fixed inset-x-0 bottom-0 w-full bg-white shadow-2xl flex flex-col">
+        <!-- Header - Fixed at top -->
+        <div class="p-4 sm:p-5 border-b bg-gray-50 flex justify-between items-center flex-shrink-0" style="user-select: none;">
           <h2 class="text-base sm:text-xl font-black text-[#800000] uppercase tracking-tight">Current Order</h2>
-          <button onclick="closeMobileCart()" class="text-gray-600 hover:text-red-500 text-2xl sm:text-3xl font-bold leading-none">&times;</button>
+          <span id="mobile-order-count" class="bg-[#D4AF37] text-[#4A0000] text-[8px] sm:text-[10px] font-bold px-2 py-0.5 sm:px-2 py-1 rounded-full">0 ITEMS</span>
+          <button onclick="closeMobileCart()" class="text-gray-600 hover:text-red-500 text-2xl sm:text-3xl font-bold leading-none ml-auto">&times;</button>
         </div>
-        <div id="cart-items-mobile" class="flex-1 p-4 sm:p-5 overflow-y-auto space-y-3 bg-[#FFFEFA]">
+
+        <!-- Items List - Scrollable middle -->
+        <div id="cart-items-mobile" class="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-3 bg-[#FFFEFA]" style="overscroll-behavior: contain;">
           <div class="flex flex-col items-center justify-center h-full opacity-30 grayscale">
             <div class="w-12 h-12 sm:w-14 sm:h-14 border-4 border-dashed border-gray-300 rounded-full flex items-center justify-center text-2xl sm:text-3xl">🛒</div>
             <p class="text-gray-500 text-center mt-3 sm:mt-4 font-bold uppercase text-[10px] sm:text-xs tracking-widest">Your cart is empty</p>
           </div>
         </div>
-        <div class="p-3 sm:p-4 lg:p-5 bg-white border-t-2 border-gray-100 space-y-2.5 sm:space-y-3">
+
+        <!-- Footer - Pinned at bottom -->
+        <div class="p-3 sm:p-4 lg:p-5 bg-white border-t-2 border-gray-100 flex-shrink-0 space-y-2.5 sm:space-y-3 safe-area-bottom">
           <div class="flex justify-between text-xs sm:text-sm font-medium text-gray-500">
             <span>Subtotal</span>
             <span id="mobile-subtotal" class="text-gray-800">₹0.00</span>
@@ -408,10 +487,14 @@
             <span>Tax (GST)</span>
             <span id="mobile-tax" class="text-gray-800">₹0.00</span>
           </div>
-          <div class="text-xl sm:text-2xl lg:text-3xl font-black text-[#800000] pt-3 sm:pt-4 border-t border-dashed">
-            <span>TOTAL: </span><span id="mobile-total">₹0.00</span>
+          <div class="flex justify-between text-lg sm:text-xl lg:text-2xl font-black text-[#800000] pt-3 sm:pt-4 border-t border-dashed">
+            <span>TOTAL DUE</span>
+            <span id="mobile-total">₹0.00</span>
           </div>
-          <button id="mobile-checkout-btn" onclick="openMobileCheckout()" class="w-full bg-[#800000] hover:bg-[#4A0000] text-[#D4AF37] font-black py-2.5 sm:py-3 rounded-xl mt-3 sm:mt-4 shadow-lg uppercase tracking-widest text-xs sm:text-sm transition">Complete Order</button>
+          <div class="flex flex-col gap-2.5 mt-4 sm:mt-5">
+            <button id="mobile-checkout-btn" onclick="openMobileCheckout()" class="w-full bg-[#800000] hover:bg-[#4A0000] text-[#D4AF37] font-black py-2.5 sm:py-3 rounded-xl disabled:opacity-30 disabled:grayscale transition shadow-lg uppercase tracking-widest text-xs sm:text-sm min-h-[48px]">Complete Order</button>
+            <button id="mobile-cancel-order-btn" onclick="cancelOrder()" class="w-full border-2 border-[#800000] text-[#800000] hover:bg-[#800000] hover:text-[#D4AF37] font-bold py-2.5 sm:py-3 rounded-xl transition shadow-sm uppercase tracking-widest text-xs sm:text-sm min-h-[48px]">Cancel Order</button>
+          </div>
         </div>
       </div>
     </div>
@@ -781,6 +864,69 @@
     </div>
   </div>
 
-  <script src="./app.js"></script>
+  <!-- POS Sales Analysis Dashboard Modal -->
+  <div id="sales-dashboard" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-6xl max-h-[90vh] flex flex-col">
+      <!-- Header -->
+      <div class="p-4 sm:p-6 border-b bg-gray-50 sticky top-0 z-10 flex justify-between items-center">
+        <h2 class="font-black text-[#800000] text-lg sm:text-xl uppercase tracking-tight">Sales Analysis & Orders</h2>
+        <div class="flex gap-2">
+          <button onclick="loadPOSSalesAnalysis()" class="bg-[#D4AF37] text-[#4A0000] px-3 py-1.5 rounded font-bold text-xs uppercase hover:bg-[#B8860B] transition">Refresh Analytics</button>
+          <button onclick="closeSalesDashboard()" class="text-gray-400 hover:text-red-500 text-xl leading-none min-h-[44px] min-w-[44px]">&times;</button>
+        </div>
+      </div>
+
+      <!-- KPI Cards -->
+      <div class="p-4 sm:p-6 grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 border-b">
+        <div class="bg-blue-50 border border-blue-200 p-4 rounded-xl text-center">
+          <p class="text-[10px] text-blue-600 font-bold uppercase">Total Revenue</p>
+          <h3 id="pos-sales-revenue" class="text-xl sm:text-2xl font-black text-blue-900">₹0.00</h3>
+        </div>
+        <div class="bg-green-50 border border-green-200 p-4 rounded-xl text-center">
+          <p class="text-[10px] text-green-600 font-bold uppercase">Total Orders</p>
+          <h3 id="pos-sales-orders" class="text-xl sm:text-2xl font-black text-green-900">0</h3>
+        </div>
+        <div class="bg-amber-50 border border-amber-200 p-4 rounded-xl text-center">
+          <p class="text-[10px] text-amber-600 font-bold uppercase">Avg Order Value</p>
+          <h3 id="pos-sales-avg" class="text-xl sm:text-2xl font-black text-amber-900">₹0.00</h3>
+        </div>
+      </div>
+
+      <!-- Charts -->
+      <div class="p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-2 gap-4 overflow-y-auto flex-1">
+        <div class="border rounded-xl p-4 bg-white shadow-sm flex flex-col min-w-0">
+          <h4 class="font-bold text-xs text-gray-700 mb-3">Revenue Trend (Last 7 Days)</h4>
+          <div class="relative h-56 sm:h-64 flex-1">
+            <canvas id="posRevenueTrendChart"></canvas>
+          </div>
+        </div>
+        <div class="border rounded-xl p-4 bg-white shadow-sm flex flex-col min-w-0">
+          <h4 class="font-bold text-xs text-gray-700 mb-3">Top Selling Items</h4>
+          <div class="relative h-56 sm:h-64 flex-1">
+            <canvas id="posTopItemsChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Order History -->
+      <div class="p-4 sm:p-6 border-t bg-gray-50 flex-1 overflow-y-auto">
+        <div class="flex justify-between items-center mb-3">
+          <h4 class="font-bold text-xs text-gray-700 uppercase">Order History</h4>
+          <select id="pos-order-type-filter" onchange="loadPOSSalesAnalysis()" class="border p-1.5 text-xs rounded bg-white">
+            <option value="all">All Orders</option>
+            <option value="dine_in">Dine-In</option>
+            <option value="walk_in">Walk-In</option>
+            <option value="online">Online</option>
+          </select>
+        </div>
+        <div id="pos-sales-order-list" class="space-y-2 max-h-[300px] overflow-y-auto">
+          <p class="text-xs text-gray-400 text-center py-8">Loading...</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0"></script>
+<script src="./app.js"></script>
 </body>
 </html>

@@ -130,20 +130,275 @@ function setupDropdownCloseHandlers() {
     }
   });
 
-  // Escape key to close dropdowns
+  // Escape key to close dropdowns and mobile cart drawer
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       closeAllDropdowns();
+      closeMobileCart();
     }
+  });
+
+  // Outside-click to close mobile cart drawer (click on overlay backdrop)
+  const mobileCartOverlay = document.getElementById('mobile-cart-overlay');
+  if (mobileCartOverlay) {
+    mobileCartOverlay.addEventListener('click', (e) => {
+      if (e.target === mobileCartOverlay) {
+        closeMobileCart();
+      }
+    });
+  }
+}
+
+// Sales Analysis Dashboard
+let posRevenueChart = null;
+let posTopItemsChart = null;
+
+function openSalesAnalysis() {
+  closeAllDropdowns();
+  document.getElementById('sales-dashboard').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+  loadPOSSalesAnalysis();
+}
+
+function closeSalesDashboard() {
+  document.getElementById('sales-dashboard').classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
+async function loadPOSSalesAnalysis() {
+  try {
+    const filter = document.getElementById('pos-order-type-filter').value;
+    const res = await fetch(`/pos/api/analytics?order_type=${filter}`, {
+      headers: { 'Authorization': `Bearer ${authToken}` }
+    });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error);
+
+    // Store transactions globally for order detail modal
+    window.posSalesTransactions = data.transactions || [];
+
+    renderPOSKPIs(data.orders, data.total_revenue, data.total_orders, data.avg_order_value);
+    renderPOSCharts(data.orders, data.transactions);
+    renderPOSOrderList(data.orders);
+  } catch (e) {
+    console.error('POS Sales load failed:', e);
+    alert('Failed to load sales analytics');
+  }
+}
+
+function renderPOSKPIs(orders, totalRevenue, totalOrders, avgOrder) {
+  document.getElementById('pos-sales-revenue').textContent = `₹${totalRevenue.toFixed(2)}`;
+  document.getElementById('pos-sales-orders').textContent = totalOrders;
+  document.getElementById('pos-sales-avg').textContent = `₹${avgOrder.toFixed(2)}`;
+}
+
+function renderPOSCharts(orders, transactions) {
+  // Revenue Trend — last 7 days
+  const dailyRevenue = {};
+  const today = new Date();
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(today);
+    d.setDate(d.getDate() - i);
+    const key = d.toISOString().split('T')[0];
+    dailyRevenue[key] = 0;
+  }
+  orders.forEach(o => {
+    const date = o.created_at?.split('T')[0];
+    if (dailyRevenue.hasOwnProperty(date)) {
+      dailyRevenue[date] += o.total || 0;
+    }
+  });
+  const labels = Object.keys(dailyRevenue).map(d => {
+    const dt = new Date(d);
+    return dt.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+  });
+  const values = Object.values(dailyRevenue);
+
+  if (posRevenueChart) posRevenueChart.destroy();
+  const ctx1 = document.getElementById('posRevenueTrendChart').getContext('2d');
+  posRevenueChart = new Chart(ctx1, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Revenue (₹)',
+        data: values,
+        borderColor: '#800000',
+        backgroundColor: 'rgba(128, 0, 0, 0.1)',
+        fill: true,
+        tension: 0.3,
+        pointBackgroundColor: '#D4AF37',
+        pointBorderColor: '#800000',
+        pointRadius: 4,
+        pointHoverRadius: 6
+      }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { callback: v => '₹' + v } } } }
+  });
+
+  // Top Items Chart
+  const itemCounts = {};
+  transactions.forEach(t => {
+    itemCounts[t.itemName] = (itemCounts[t.itemName] || 0) + t.quantity;
+  });
+  const topItems = Object.entries(itemCounts)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5);
+
+  if (posTopItemsChart) posTopItemsChart.destroy();
+  const ctx2 = document.getElementById('posTopItemsChart').getContext('2d');
+  posTopItemsChart = new Chart(ctx2, {
+    type: 'bar',
+    data: {
+      labels: topItems.map(i => i[0]),
+      datasets: [{
+        label: 'Units Sold',
+        data: topItems.map(i => i[1]),
+        backgroundColor: ['#800000', '#A02020', '#C03030', '#D4AF37', '#B8860B'],
+        borderRadius: 4
+      }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, indexAxis: 'y', plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } }
   });
 }
 
-// Sales Analysis stub - Task 5 will implement full dashboard
-function openSalesAnalysis() {
-  closeAllDropdowns();
-  console.log('Opening POS Sales Analysis...');
-  // TODO: Task 5 - show POS sales dashboard modal/panel
+function renderPOSOrderList(orders) {
+  const container = document.getElementById('pos-sales-order-list');
+  if (!orders.length) {
+    container.innerHTML = '<p class="text-xs text-gray-400 text-center py-8">No orders found</p>';
+    return;
+  }
+  container.innerHTML = orders.map(o => `
+    <div class="bg-white border border-gray-200 rounded-lg p-3 hover:shadow-md transition cursor-pointer pos-order-row" data-order='${escapeHtml(JSON.stringify(o))}'>
+      <div class="flex justify-between items-start mb-1">
+        <span class="font-bold text-[#800000] text-sm">Order #${o.id}</span>
+        <span class="text-[10px] font-bold px-2 py-1 rounded
+          ${o.order_type === 'online' ? 'bg-blue-100 text-blue-700' :
+             o.order_type === 'dine_in' ? 'bg-green-100 text-green-700' :
+             'bg-amber-100 text-amber-700'}">
+          ${escapeHtml(o.order_type?.toUpperCase() || 'DINE_IN')}
+        </span>
+      </div>
+      <div class="text-[10px] text-gray-600 mb-1">
+        ${escapeHtml(new Date(o.created_at).toLocaleString('en-IN', {
+          day: '2-digit', month: 'short', year: 'numeric',
+          hour: '2-digit', minute: '2-digit'
+        }))}
+      </div>
+      <div class="flex justify-between text-xs">
+        <span class="text-gray-500">${escapeHtml(o.billed_by || '—')}</span>
+        <span class="font-bold text-[#800000]">₹${(o.total || 0).toFixed(2)}</span>
+      </div>
+      <div class="text-[9px] text-gray-400 mt-1">${escapeHtml(o.payment_method || 'cash')}</div>
+      <div class="text-[8px] text-blue-600 mt-1 text-right">Click to view details →</div>
+    </div>
+  `).join('');
+
+  // Attach click handlers using event delegation
+  container.querySelectorAll('.pos-order-row').forEach(row => {
+    row.addEventListener('click', () => {
+      const order = JSON.parse(row.dataset.order);
+      openPOSOrderDetailModal(order, window.posSalesTransactions || []);
+    });
+  });
 }
+
+// POS Order Detail Modal
+function openPOSOrderDetailModal(order, transactions) {
+  const modal = document.createElement('div');
+  modal.id = 'pos-order-detail-modal';
+  modal.className = 'fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 overflow-y-auto';
+
+  // Filter transactions for this order
+  const orderTransactions = transactions.filter(t => t.orderId === order.id);
+  const itemsHtml = orderTransactions.length > 0
+    ? orderTransactions.map(t => `
+        <div class="flex justify-between py-2 border-b border-gray-100">
+          <span class="text-xs text-gray-700">${t.itemName}</span>
+          <span class="text-xs text-gray-700">Qty: ${t.quantity} × ₹${t.price.toFixed(2)}</span>
+          <span class="text-xs font-bold text-[#800000]">₹${(t.quantity * t.price).toFixed(2)}</span>
+        </div>
+      `).join('')
+    : '<p class="text-xs text-gray-400 text-center py-4">No item details available</p>';
+
+  modal.innerHTML = `
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] flex flex-col">
+      <div class="p-4 border-b bg-gray-50 sticky top-0 z-10 flex justify-between items-center">
+        <h3 class="font-black text-[#800000] text-lg uppercase tracking-tight">Order Details</h3>
+        <button onclick="closePOSOrderDetailModal()" class="text-gray-400 hover:text-red-500 text-xl leading-none min-h-[44px] min-w-[44px]">&times;</button>
+      </div>
+      <div class="p-4 overflow-y-auto flex-1 space-y-3">
+        <!-- Order Header -->
+        <div class="bg-gray-50 rounded-xl p-3 space-y-2">
+          <div class="flex justify-between text-xs">
+            <span class="text-gray-500">Order ID</span>
+            <span class="font-bold text-[#800000">#${order.id}</span>
+          </div>
+          <div class="flex justify-between text-xs">
+            <span class="text-gray-500">Type</span>
+            <span class="font-bold px-2 py-0.5 rounded ${order.order_type === 'online' ? 'bg-blue-100 text-blue-700' : order.order_type === 'dine_in' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}">
+              ${order.order_type?.toUpperCase() || 'DINE_IN'}
+            </span>
+          </div>
+          <div class="flex justify-between text-xs">
+            <span class="text-gray-500">Status</span>
+            <span class="font-bold ${order.status === 'completed' ? 'text-green-600' : 'text-amber-600'}">${order.status || 'pending'}</span>
+          </div>
+          <div class="flex justify-between text-xs">
+            <span class="text-gray-500">Payment</span>
+            <span class="font-bold">${order.payment_method || 'N/A'}</span>
+          </div>
+          <div class="flex justify-between text-xs">
+            <span class="text-gray-500">Billed By</span>
+            <span class="font-bold text-[#800000]">${order.billed_by || '—'}</span>
+          </div>
+          <div class="flex justify-between text-xs">
+            <span class="text-gray-500">Date & Time</span>
+            <span class="font-bold">${new Date(order.created_at).toLocaleString()}</span>
+          </div>
+        </div>
+
+        <!-- Customer Details -->
+        <div class="bg-blue-50 rounded-xl p-3 space-y-2 border border-blue-100">
+          <h4 class="font-bold text-xs text-blue-800 uppercase">Customer Information</h4>
+          <div class="grid grid-cols-2 gap-2 text-[10px]">
+            <div><span class="text-gray-500">Name:</span> <span class="font-bold text-gray-800">${order.customer_name || 'Walk-In'}</span></div>
+            <div><span class="text-gray-500">Phone:</span> <span class="font-bold text-gray-800">${order.customer_phone || '—'}</span></div>
+            <div><span class="text-gray-500">Email:</span> <span class="font-bold text-gray-800">${order.customer_email || '—'}</span></div>
+            <div><span class="text-gray-500">Order Type:</span> <span class="font-bold text-gray-800">${order.order_type || 'dine_in'}</span></div>
+          </div>
+        </div>
+
+        <!-- Items -->
+        <div class="border rounded-xl p-3 space-y-2">
+          <h4 class="font-bold text-xs text-gray-700 uppercase">Items Ordered</h4>
+          ${itemsHtml}
+          <div class="flex justify-between pt-2 border-t border-gray-200 text-xs font-bold text-[#800000]">
+            <span>Total</span>
+            <span>₹${order.total.toFixed(2)}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+  document.body.style.overflow = 'hidden';
+}
+
+function closePOSOrderDetailModal() {
+  const modal = document.getElementById('pos-order-detail-modal');
+  if (modal) {
+    modal.remove();
+    document.body.style.overflow = '';
+  }
+}
+
+// Expose functions on window for inline onclick handlers
+window.openSalesAnalysis = openSalesAnalysis;
+window.closeSalesDashboard = closeSalesDashboard;
+window.openPOSOrderDetailModal = openPOSOrderDetailModal;
+window.closePOSOrderDetailModal = closePOSOrderDetailModal;
+window.escapeHtml = escapeHtml;
 
 async function submitOperatorLogin(e) {
   e.preventDefault();
@@ -384,15 +639,37 @@ function updateRestaurantHeader(name, assignedId, address) {
 function updateMobileCartPosition() {
   const header = document.getElementById('pos-header');
   const cartToggle = document.getElementById('mobile-cart-toggle');
+  const cartSidebar = document.getElementById('cart-sidebar');
   if (!header || !cartToggle) return;
 
   // Get the actual header height including any wrapped text
   const headerRect = header.getBoundingClientRect();
+  const headerHeight = headerRect.height;
   const headerBottom = headerRect.bottom;
 
-  // Position cart toggle just below header with a small gap
-  // Using fixed positioning relative to viewport
-  cartToggle.style.top = `${headerBottom + 8}px`;
+  // Update CSS custom property for dynamic header height
+  document.documentElement.style.setProperty('--header-height', `${headerHeight}px`);
+
+  // Only position cart toggle below header on desktop (>= 1024px)
+  // On mobile, CSS handles fixed bottom-right positioning
+  if (window.innerWidth >= 1024) {
+    cartToggle.style.top = `${headerBottom + 8}px`;
+    cartToggle.style.right = '';
+    cartToggle.style.bottom = '';
+    cartToggle.style.left = '1rem';
+  } else {
+    // On mobile, clear inline styles so CSS fixed positioning takes over
+    cartToggle.style.top = '';
+    cartToggle.style.right = '';
+    cartToggle.style.bottom = '';
+    cartToggle.style.left = '';
+  }
+
+  // Position fixed cart sidebar below header (desktop >= 1024px)
+  if (cartSidebar) {
+    cartSidebar.style.top = `${headerHeight}px`;
+    cartSidebar.style.height = `calc(100vh - ${headerHeight}px)`;
+  }
 }
 
 function updateOnlineToggle(isOnline) {
@@ -471,9 +748,10 @@ async function toggleRestaurantStatus(isOnline) {
 }
 
 function getDietBadge(dietType) {
-  if (dietType === 'NonVeg') {
+  const safeType = escapeHtml(dietType);
+  if (safeType === 'NonVeg') {
     return '<div class="diet-badge-container min-w-0"><span class="inline-flex items-center border border-red-600 bg-red-50 text-red-700 text-[10px] font-bold px-1.5 py-0.5 rounded gap-1 whitespace-nowrap min-w-max"><span class="w-2 h-2 rounded-full bg-red-600"></span> Non-Veg</span></div>';
-  } else if (dietType === 'Sathvik') {
+  } else if (safeType === 'Sathvik') {
     return '<div class="diet-badge-container min-w-0"><span class="inline-flex items-center border border-amber-500 bg-amber-50 text-amber-700 text-[10px] font-bold px-1.5 py-0.5 rounded gap-1 whitespace-nowrap min-w-max"><span class="w-2 h-2 rounded-full bg-amber-500"></span> Sathvik</span></div>';
   }
   return '<div class="diet-badge-container min-w-0"><span class="inline-flex items-center border border-green-600 bg-green-50 text-green-700 text-[10px] font-bold px-1.5 py-0.5 rounded gap-1 whitespace-nowrap min-w-max"><span class="w-2 h-2 rounded-full bg-green-600"></span> Veg</span></div>';
@@ -735,6 +1013,8 @@ function updateCartUI() {
   const cartContainer = document.getElementById('cart-items');
   cartContainer.innerHTML = '';
 
+  const totalItems = cart.reduce((a, b) => a + b.qty, 0);
+
   if (cart.length === 0) {
     cartContainer.innerHTML = `
       <div class="flex flex-col items-center justify-center h-full opacity-30 grayscale">
@@ -747,12 +1027,20 @@ function updateCartUI() {
     if (orderCountEl) orderCountEl.innerText = '0 ITEMS';
     updateTotals(0, 0);
     updateMobileCartUI();
+    updateMobileCartBadge(0);
     return;
   }
 
   document.getElementById('checkout-btn').disabled = false;
   const orderCountEl = document.getElementById('order-count');
-  if (orderCountEl) orderCountEl.innerText = `${cart.reduce((a, b) => a + b.qty, 0)} ITEMS`;
+  if (orderCountEl) orderCountEl.innerText = `${totalItems} ITEMS`;
+
+  // Update mobile order count badge
+  const mobileOrderCountEl = document.getElementById('mobile-order-count');
+  if (mobileOrderCountEl) mobileOrderCountEl.innerText = `${totalItems} ITEMS`;
+
+  // Update mobile cart toggle badge
+  updateMobileCartBadge(totalItems);
 
   let subtotal = 0;
   let totalTax = 0;
@@ -885,6 +1173,29 @@ function closeCheckout() {
   document.getElementById('checkout-modal').classList.add('hidden');
 }
 
+function cancelOrder() {
+  if (!confirm('Are you sure you want to cancel this order? Cart will be cleared.')) {
+    return;
+  }
+  cart = [];
+  // Reset all steppers in menu grid back to "+ Add" button
+  document.querySelectorAll('.stepper-container').forEach(container => {
+    const itemId = container.dataset.itemId;
+    if (itemId) {
+      container.innerHTML = `
+        <button class="add-zone bg-[#800000] hover:bg-[#4A0000] text-[#D4AF37] text-[9px] sm:text-[10px] font-black px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-lg transition shadow-md uppercase tracking-widest min-h-[36px] sm:min-h-[44px] whitespace-nowrap w-full"
+                onclick="addFirstItem(${itemId})" aria-label="Add item to cart">
+          + Add
+        </button>
+      `;
+    }
+  });
+  updateCartUI();
+  updateMobileCartUI();
+  closeMobileCart();
+  alert('Order cancelled. Cart cleared.');
+}
+
 let pendingImageFile = null;
 
 function openImageUploader() {
@@ -964,35 +1275,36 @@ function updateLogoPreview(url) {
   if (url) {
     const img = document.createElement('img');
     img.src = url;
-    img.className = 'w-12 h-12 rounded-full object-cover';
+    img.className = 'w-full h-full rounded-full object-cover';
     preview.appendChild(img);
   } else {
-    preview.className = 'w-12 h-12 rounded-full bg-gray-700 flex items-center justify-center';
+    preview.className = 'w-full h-full rounded-full bg-gray-700 flex items-center justify-center';
     preview.innerHTML = '<span class="text-gray-400 text-2xl">R</span>';
   }
 }
 
 let renderedLogoUrl = null;
 function updateHeaderLogo(url) {
-  // Render logo into #logo-frame only — never touch the camera badge
-  const frame = document.getElementById('logo-frame');
-  if (!frame) return;
-  frame.innerHTML = '';
+  // Render logo into #logo-img and #logo-initial — never touch the camera badge
+  const logoImg = document.getElementById('logo-img');
+  const logoInitial = document.getElementById('logo-initial');
+  if (!logoImg || !logoInitial) return;
+
   if (url) {
     // Cache-bust only when the logo URL actually changed, so re-uploads show instantly
     const src = (url === renderedLogoUrl) ? url : url + (url.includes('?') ? '&' : '?') + 'v=' + Date.now();
     renderedLogoUrl = url;
-    const img = document.createElement('img');
-    img.src = src;
-    img.alt = 'Restaurant logo';
-    img.className = 'w-full h-full object-cover';
-    img.onerror = () => {
-      frame.innerHTML = '<span class="text-[#D4AF37] text-xl font-bold">F</span>';
+    logoImg.src = src;
+    logoImg.classList.remove('hidden');
+    logoInitial.classList.add('hidden');
+    logoImg.onerror = () => {
+      logoImg.classList.add('hidden');
+      logoInitial.classList.remove('hidden');
     };
-    frame.appendChild(img);
   } else {
     renderedLogoUrl = null;
-    frame.innerHTML = '<span class="text-[#D4AF37] text-xl font-bold">F</span>';
+    logoImg.classList.add('hidden');
+    logoInitial.classList.remove('hidden');
   }
   // Sync camera hint with logo presence (logged-in users see it when no logo exists)
   const badge = document.getElementById('logo-camera-badge');
@@ -1012,16 +1324,22 @@ document.getElementById('image-upload-form').addEventListener('submit', function
   openCropper(fileInput.files[0]);
 });
 
-document.getElementById('logo-upload-input').addEventListener('change', function(e) {
-  if (this.files.length === 0) return;
+// Logo upload form submit handler
+document.getElementById('logo-upload-form').addEventListener('submit', function(e) {
+  e.preventDefault();
+  const fileInput = document.getElementById('logo-upload-input');
+  if (!fileInput.files.length) {
+    alert('Please select a logo image first');
+    return;
+  }
 
-  if (this.files[0].size > 1024 * 1024 * 5) {
+  if (fileInput.files[0].size > 1024 * 1024 * 5) {
     alert('File size must be less than 5MB');
     return;
   }
 
   const formData = new FormData();
-  formData.append('image', this.files[0]);
+  formData.append('image', fileInput.files[0]);
 
   const logoUploadHeaders = {};
   if (authToken) logoUploadHeaders['Authorization'] = `Bearer ${authToken}`;
@@ -1067,6 +1385,11 @@ document.getElementById('logo-upload-input').addEventListener('change', function
     console.error('Image upload error:', err);
     alert('Network error uploading image');
   });
+});
+
+// Also keep the file input change handler for immediate upload (optional)
+document.getElementById('logo-upload-input').addEventListener('change', function(e) {
+  // File selected, form will handle submit
 });
 
 function closeUploadModal() {
@@ -1135,6 +1458,11 @@ function processOrder() {
   // Attach the logged-in operator's name so admin sees who billed, not a generic 'Admin'
   const billedBy = currentOperatorName || 'Admin';  // Use stored operator name
 
+  // Get customer details from checkout form
+  const customerName = document.getElementById('cust-name')?.value?.trim() || '';
+  const customerPhone = document.getElementById('cust-phone')?.value?.trim() || '';
+  const customerEmail = document.getElementById('cust-email')?.value?.trim() || '';
+
   const headers = { 'Content-Type': 'application/json' };
   if (authToken) {
     headers['Authorization'] = `Bearer ${authToken}`;
@@ -1143,16 +1471,31 @@ function processOrder() {
   fetch('/pos/api/orders', {
     method: 'POST',
     headers,
-    body: JSON.stringify({ total, paymentMethod, billedBy, orderType: 'dine_in' })
+    body: JSON.stringify({
+      total,
+      paymentMethod,
+      billedBy,
+      orderType: 'dine_in',
+      customerName,
+      customerPhone,
+      customerEmail
+    })
   })
   .then(res => res.json())
   .then(data => {
+    if (!data.success) {
+      throw new Error(data.error || 'Failed to create order');
+    }
     const orderId = data.orderId;
     // Submit transactions for each cart item
+    const transactionHeaders = { 'Content-Type': 'application/json' };
+    if (authToken) {
+      transactionHeaders['Authorization'] = `Bearer ${authToken}`;
+    }
     const transactionPromises = cart.map(item =>
       fetch('/pos/api/transactions', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: transactionHeaders,
         body: JSON.stringify({
           orderId,
           itemId: item.id,
@@ -1170,24 +1513,44 @@ function processOrder() {
     updateCartUI();
     closeCheckout();
     closeMobileCart();
+  })
+  .catch(err => {
+    console.error('Order processing error:', err);
+    alert('Failed to process order: ' + err.message);
   });
 }
 
 function setPayment(method) {
   document.getElementById('payment-method').value = method;
+
+  // Update visual highlight for payment options
+  document.querySelectorAll('.payment-opt').forEach(btn => {
+    const onclick = btn.getAttribute('onclick');
+    if (onclick && onclick.includes(method)) {
+      // Selected: gold border, light gold background, deep crimson text
+      btn.className = 'payment-opt p-2.5 border-2 border-[#D4AF37] bg-[#F3E5AB]/30 rounded-xl text-center min-h-[44px]';
+      btn.querySelector('div:last-child').className = 'text-[10px] font-bold text-[#800000] uppercase';
+    } else {
+      // Unselected: gray border, white background, gray text
+      btn.className = 'payment-opt p-2.5 border-2 border-gray-100 rounded-xl text-center min-h-[44px]';
+      btn.querySelector('div:last-child').className = 'text-[10px] font-bold text-gray-400';
+    }
+  });
 }
 
 function toggleMobileCart() {
   const overlay = document.getElementById('mobile-cart-overlay');
   if (overlay) {
-    overlay.classList.remove('hidden');
+    overlay.classList.add('open');
+    document.body.classList.add('cart-open');
   }
 }
 
 function closeMobileCart() {
   const overlay = document.getElementById('mobile-cart-overlay');
   if (overlay) {
-    overlay.classList.add('hidden');
+    overlay.classList.remove('open');
+    document.body.classList.remove('cart-open');
   }
 }
 
@@ -1229,6 +1592,12 @@ async function mobileLogout() {
 function updateMobileCartUI() {
   const cartItemsContainer = document.getElementById('cart-items-mobile');
   if (!cartItemsContainer) return;
+
+  const totalItems = cart.reduce((a, b) => a + b.qty, 0);
+
+  // Update mobile order count badge
+  const mobileOrderCountEl = document.getElementById('mobile-order-count');
+  if (mobileOrderCountEl) mobileOrderCountEl.innerText = `${totalItems} ITEMS`;
 
   if (cart.length === 0) {
     cartItemsContainer.innerHTML = `
@@ -1286,6 +1655,18 @@ function updateMobileTotals(subtotal, tax) {
   if (subtotalEl) subtotalEl.innerText = '₹' + subtotal.toFixed(2);
   if (taxEl) taxEl.innerText = '₹' + tax.toFixed(2);
   if (totalEl) totalEl.innerText = '₹' + total.toFixed(2);
+}
+
+function updateMobileCartBadge(count) {
+  const badge = document.getElementById('mobile-cart-badge');
+  if (badge) {
+    if (count > 0) {
+      badge.innerText = count;
+      badge.classList.remove('hidden');
+    } else {
+      badge.classList.add('hidden');
+    }
+  }
 }
 
 function loadMenu() { checkAuthAndLoad(); }
